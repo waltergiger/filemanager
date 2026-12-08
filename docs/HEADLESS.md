@@ -36,7 +36,7 @@ Cancel a running request with the notification `$/cancel {"id": <request id>}`; 
 | `fs.list` | `path` | `entries[]` (`name`, `kind` file/dir/other, `size`, `modified`, `mode`, `link`), `stale` |
 | `fs.stat` · `fs.mkdir` · `fs.head` | `path` (`maxBytes`) | entry · true · `base64`, `text` |
 | `volumes.list` | — | `id`, `name`, `protocol`, `url`, `state`, `detail`, `latencyMs` |
-| `volumes.add` · `volumes.test` | `url`, `name`, `secret`, `keyPath`, `passwordAuth`, `requireEncryption`, `plainHTTP`, `acceptUntrustedCertificate` | volume status (`fingerprint` for test) |
+| `volumes.add` · `volumes.test` | `url`, `name`, `secret`, `keyPath`, `passwordAuth`, `requireEncryption`, `nfsVersion` (3 or 4), `plainHTTP`, `acceptUntrustedCertificate` | volume status (`fingerprint` for test) |
 | `volumes.remove` · `volumes.retry` | `volume` | true · status |
 | `jobs.submit` | `kind` copy/move/trash/delete, `sources[]`, `destination`, `conflict` skip/overwrite/keepBoth | `id` |
 | `jobs.list` · `jobs.wait` | — · `id` or `ids[]` | job snapshots (wait returns when all have ended) |

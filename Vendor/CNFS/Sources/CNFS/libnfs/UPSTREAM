@@ -1,0 +1,4 @@
+libnfs 8.1.0, https://github.com/sahlberg/libnfs, tag libnfs-8.1.0, commit 5c48d277783073a1be5aa3ce8ff1ca9a690c20a0.
+Copied unmodified: lib (without rdma.c), include, mount, nfs, nfs4, nlm, nsm, portmap, rquota.
+Not copied: tls, win32, aros, ps2/ps3, examples, tests, utils. Built without Kerberos, TLS, RDMA and multithreading.
+config.h (one level up) replaces the file configure would generate.

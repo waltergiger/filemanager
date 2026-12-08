@@ -2,6 +2,7 @@ import DualisKit
 import Foundation
 import Operations
 import ProviderLocal
+import ProviderNFS
 import ProviderSFTP
 import ProviderArchive
 import ProviderFTP
@@ -110,6 +111,10 @@ public final class InProcessService: DualisService {
                 return FTPProvider(config: FTPConfig(host: record.host, port: record.port, user: record.user.isEmpty ? "anonymous" : record.user,
                                                      password: secret ?? "", security: security,
                                                      acceptUntrustedCertificate: record.acceptUntrustedCertificate ?? false, probePath: record.path))
+            case .nfs:
+                let ids = NFSConfig.ids(record.user)
+                return NFSProvider(config: NFSConfig(host: record.host, port: record.port, export: record.path, version: record.nfsVersion == 4 ? 4 : 3,
+                                                     uid: ids.uid, gid: ids.gid))
             case .plugin:
                 // The host field names the plugin; an unknown or unsafe one gives no provider and the volume stays offline.
                 guard let plugin = plugins.find(record.host) else { return nil }

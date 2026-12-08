@@ -145,7 +145,7 @@ public actor ServiceDispatcher {
 
     private func record(_ params: JSONValue) throws -> VolumeRecord {
         guard let url = params["url"].string, var record = VolumeRecord.parse(url) else {
-            throw RPCError.invalidParams("\"url\" must look like sftp://user@host/path (sftp, smb, ftp, ftps, https, http, rclone, plugin)")
+            throw RPCError.invalidParams("\"url\" must look like sftp://user@host/path (sftp, smb, ftp, ftps, https, http, nfs, rclone, plugin)")
         }
         if let name = params["name"].string { record.name = name }
         if let key = params["keyPath"].string { (record.auth, record.keyPath) = (.keyFile, key) }
@@ -153,6 +153,7 @@ public actor ServiceDispatcher {
         record.requireEncryption = params["requireEncryption"].bool
         if let plain = params["plainHTTP"].bool { record.plainHTTP = plain }
         record.acceptUntrustedCertificate = params["acceptUntrustedCertificate"].bool
+        if let v = params["nfsVersion"].int { record.nfsVersion = v == 4 ? 4 : 3 }
         return record
     }
 

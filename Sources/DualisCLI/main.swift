@@ -20,7 +20,7 @@ dualisctl — Dualis from the command line
   rename <folder> [--name mask] [--ext mask] [--search s --replace r] [--regex] [--case lower|upper|title] [--only a,b] [--apply]
 
   volumes                            mapped volumes and their state
-  volume add <url> [--name n] [--key file] [--password-stdin] [--require-encryption] [--plain-http] [--accept-untrusted]
+  volume add <url> [--name n] [--key file] [--password-stdin] [--require-encryption] [--plain-http] [--accept-untrusted] [--nfs-version 3|4]
   volume test <url> [same options]
   volume rm <name>  ·  volume retry <name>
   jobs  ·  job pause|resume|cancel|dismiss <id>
@@ -39,7 +39,7 @@ struct Fail: Error { var message: String; var code: Int32 = 1 }
 // MARK: Arguments
 
 let valued: Set<String> = ["--bytes", "--name", "--text", "--depth", "--kinds", "--limit", "--algo", "--mode", "--compare", "--ext", "--search",
-                           "--replace", "--case", "--only", "--key", "--home"]
+                           "--replace", "--case", "--only", "--key", "--home", "--nfs-version"]
 var positional: [String] = []
 var options: [String: String] = [:]
 var raw = Array(CommandLine.arguments.dropFirst())
@@ -141,7 +141,7 @@ func readPassword(for url: String) throws -> JSONValue {
     if let env = ProcessInfo.processInfo.environment["DUALIS_PASSWORD"] { return .string(env) }
     let scheme = url.split(separator: ":").first.map(String.init) ?? ""
     // Key files, anonymous FTP, rclone remotes and plugins may need no password; only ask when someone can answer.
-    guard isatty(STDIN_FILENO) == 1, !flag("--key"), !["rclone", "plugin"].contains(scheme) else { return nil }
+    guard isatty(STDIN_FILENO) == 1, !flag("--key"), !["rclone", "plugin", "nfs"].contains(scheme) else { return nil }
     guard let typed = getpass("Password (empty for none): "), typed.pointee != 0 else { return nil }
     return .string(String(cString: typed))
 }
@@ -151,6 +151,7 @@ func volumeParams(_ url: String) throws -> JSONValue {
     if flag("--require-encryption") { p["requireEncryption"] = true }
     if flag("--plain-http") { p["plainHTTP"] = true }
     if flag("--accept-untrusted") { p["acceptUntrustedCertificate"] = true }
+    p["nfsVersion"] = try number("--nfs-version")
     if !flag("--key"), p["secret"]?.isNull == false { p["passwordAuth"] = true }
     return .object(p)
 }

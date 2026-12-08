@@ -90,7 +90,7 @@ protocol; the XPC split is switched on in M2. The module boundary is identical i
 | `ProviderSMB` | SMB 2/3 via AMSMB2 (libsmb2); a volume is a server, shares are its top-level folders. | VFSCore |
 | `ProviderWebDAV` | WebDAV over URLSession; certificate pinning on first use. | VFSCore |
 | `ProviderFTP` | FTP and FTPS on the system libcurl (via `CCurlShim`). | VFSCore |
-| `ProviderNet` | NFS (libnfs) — deferred. | VFSCore |
+| `ProviderNFS` | NFS v3/v4 on vendored libnfs (`Vendor/CNFS`), AUTH_SYS only. | VFSCore |
 | `ProviderRclone` | Bridge to `rclone rcd` for S3, cloud drives and everything else. | VFSCore |
 | `ProviderArchive` | Archives as read-only folders via the system libarchive (zip, 7z, tar.*, rar, iso). | VFSCore |
 | `Volumes` | Volume registry, persistence, state machine, reachability monitor. | VFSCore |

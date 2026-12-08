@@ -10,6 +10,8 @@ cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
 # The SMB client wraps libsmb2 (LGPL) and is therefore linked dynamically; it has to travel inside the bundle.
 mkdir -p "$APP/Contents/Frameworks"
 cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
+# Same for the NFS client (libnfs, LGPL), built from Vendor/CNFS.
+cp .build/release/libCNFS.dylib "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
 mkdir -p "$APP/Contents/Resources"
 cp design/icon/Dualis.icns "$APP/Contents/Resources/Dualis.icns"
@@ -41,6 +43,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 # Editing the load commands voids the linker's ad-hoc signature, and Apple silicon refuses to run unsigned code.
-codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP/Contents/SharedSupport/bin/dualisctl" \
+codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP/Contents/Frameworks/libCNFS.dylib" "$APP/Contents/SharedSupport/bin/dualisctl" \
   "$APP/Contents/SharedSupport/Plugins/memory/dualis-plugin-memory" "$APP"
 echo "Built $APP"

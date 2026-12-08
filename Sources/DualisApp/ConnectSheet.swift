@@ -17,6 +17,7 @@ struct ConnectView: View {
     private var canConnect: Bool { !record.host.isEmpty && (record.proto != .sftp || !record.user.isEmpty) }
     private var isRclone: Bool { record.proto == .rclone }
     private var isPlugin: Bool { record.proto == .plugin }
+    private var isNFS: Bool { record.proto == .nfs }
 
     private var caution: String? {
         switch record.proto {
@@ -24,6 +25,7 @@ struct ConnectView: View {
         case .ftps where record.acceptUntrustedCertificate == true: return "Encrypted, but the server's identity is not checked."
         case .webdav where record.plainHTTP == true: return "Plain HTTP is not encrypted: the password and every file cross the network readable."
         case .rclone: return "Uses a remote set up with “rclone config” (S3, Google Drive, OneDrive, Dropbox, …). rclone must be installed."
+        case .nfs: return "NFS has no sign-in and no encryption: the server trusts this Mac's address and the user number it sends. Use it only on a network you trust. The export must allow non-privileged ports (“insecure”; on Synology: “Allow connections from non-privileged ports”)."
         case .plugin: return "Served by a plugin from Application Support/Dualis/Plugins. A plugin is a program that runs with your rights: install only ones you trust."
         default: return nil
         }
@@ -36,7 +38,7 @@ struct ConnectView: View {
                 Spacer()
                 Text("Paste a URL to fill everything at once").font(.caption).foregroundStyle(.secondary)
             }
-            TextField("sftp://  smb://  ftp://  ftps://  https://  rclone://remote/path", text: $url)
+            TextField("sftp://  smb://  nfs://  ftp://  ftps://  https://  rclone://remote/path", text: $url)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .onChange(of: url) { _, text in
@@ -77,13 +79,13 @@ struct ConnectView: View {
                         .onChange(of: portText) { _, text in record.port = Int(text) ?? record.proto.defaultPort }
                 }
                 GridRow {
-                    Text("User")
-                    TextField(record.proto == .ftp || record.proto == .ftps ? "empty = anonymous" : "user", text: $record.user).disabled(isRclone)
-                    Text(record.proto == .smb ? "Share" : "Path")
-                    TextField(record.proto == .smb ? "/share · empty lists all" : "/", text: $record.path).frame(width: 160)
+                    Text(isNFS ? "User no." : "User")
+                    TextField(record.proto == .ftp || record.proto == .ftps ? "empty = anonymous" : isNFS ? "uid:gid · empty = yours" : "user", text: $record.user).disabled(isRclone)
+                    Text(record.proto == .smb ? "Share" : isNFS ? "Export" : "Path")
+                    TextField(record.proto == .smb ? "/share · empty lists all" : isNFS ? "/volume1/data" : "/", text: $record.path).frame(width: 160)
                 }
                 GridRow {
-                    Text(record.proto == .sftp ? "Sign in" : "Security")
+                    Text(record.proto == .sftp ? "Sign in" : isNFS ? "Version" : "Security")
                     if record.proto == .smb {
                         Toggle("Require encryption", isOn: Binding(get: { record.requireEncryption ?? false }, set: { record.requireEncryption = $0 }))
                             .help("Refuses servers that cannot encrypt the session (SMB 3). Leave off for older NAS firmware.")
@@ -97,6 +99,12 @@ struct ConnectView: View {
                             if record.port == (on ? 443 : 80) { record.port = on ? 80 : 443; portText = String(record.port) }
                         }))
                         .help("Off: HTTPS. A self-signed certificate is remembered on first connect and must not change afterwards.")
+                    } else if isNFS {
+                        Picker("", selection: Binding(get: { record.nfsVersion == 4 ? 4 : 3 }, set: { record.nfsVersion = $0 })) {
+                            Text("NFS 3").tag(3)
+                            Text("NFS 4").tag(4)
+                        }
+                        .labelsHidden().pickerStyle(.segmented)
                     } else if record.proto == .ftp || isRclone {
                         Text(isRclone ? "handled by rclone" : "none").foregroundStyle(.secondary)
                     } else {
@@ -116,7 +124,7 @@ struct ConnectView: View {
                             .gridCellColumns(3)
                     }
                 }
-                if !isRclone {
+                if !isRclone && !isNFS {
                 GridRow {
                     Text(record.auth == .keyFile ? "Passphrase" : "Password")
                     SecureField(record.auth == .keyFile ? "only if the key has one" : "", text: $secret).gridCellColumns(3)

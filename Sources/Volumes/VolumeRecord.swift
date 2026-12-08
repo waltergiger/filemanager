@@ -2,7 +2,7 @@ import Foundation
 
 public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public enum Proto: String, Codable, CaseIterable, Sendable {
-        case sftp, smb, ftp, ftps, webdav, rclone, plugin
+        case sftp, smb, ftp, ftps, webdav, nfs, rclone, plugin
 
         public var defaultPort: Int {
             switch self {
@@ -12,6 +12,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
             // Explicit TLS on the ordinary FTP port is what servers offer today; 990 selects the old implicit mode.
             case .ftps: return 21
             case .webdav: return 443
+            case .nfs: return 2049
             case .rclone, .plugin: return 0
             }
         }
@@ -39,6 +40,8 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public var plainHTTP: Bool?
     /// FTPS only: skip certificate checks. Encrypted, but the server's identity is not verified.
     public var acceptUntrustedCertificate: Bool?
+    /// NFS only: protocol version 3 or 4; nil means 3.
+    public var nfsVersion: Int?
 
     public init(id: String = UUID().uuidString, name: String = "", proto: Proto = .sftp, host: String = "", port: Int = 22,
                 user: String = "", path: String = "/", auth: Auth = .keyFile, keyPath: String? = nil, hostKeyFingerprint: String? = nil) {
@@ -76,6 +79,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
         case "ftps", "ftpes": proto = .ftps
         case "https", "webdav", "davs": proto = .webdav
         case "http", "dav": (proto, plain) = (.webdav, true)
+        case "nfs": proto = .nfs
         case "rclone": proto = .rclone
         case "plugin": proto = .plugin
         default: return nil
@@ -83,6 +87,8 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
         var record = VolumeRecord(name: host, proto: proto, host: host, port: c.port ?? (plain == true ? 80 : proto.defaultPort), user: c.user ?? "",
                                   path: c.path.isEmpty ? "/" : c.path, auth: proto == .sftp ? .keyFile : .password)
         record.plainHTTP = plain
+        // For NFS the part before @ is "uid:gid", two numbers and not a secret, so both are kept.
+        if proto == .nfs, let gid = c.password, !gid.isEmpty { record.user += ":" + gid }
         return record
     }
 }

@@ -1,3 +1,4 @@
+import DualisKit
 import Foundation
 
 public struct Hotkey: Codable, Equatable, Sendable {
@@ -118,6 +119,14 @@ public struct Session: Codable, Equatable, Sendable {
         }
         return out
     }
+}
+
+/// What is open in the sidebar tree, kept across launches.
+public struct SidebarState: Codable, Equatable, Sendable {
+    public var expanded: [VFSPath] = []
+    public var collapsedSections: [String] = []
+
+    public init() {}
 }
 
 public struct Store<Value: Codable>: Sendable {

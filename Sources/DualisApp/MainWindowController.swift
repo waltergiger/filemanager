@@ -8,7 +8,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private(set) var panes: [PaneViewController] = []
     private var activeIndex = 0
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
-    private let sidebar = NSStackView()
+    private var sidebar: SidebarView!
 
     var activePane: PaneViewController { panes[activeIndex] }
 
@@ -51,10 +51,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         activeIndex = min(session.activePane, 1)
 
         let sidebarBox = ColorView(Palette.bg1)
-        sidebar.orientation = .vertical
-        sidebar.alignment = .leading
-        sidebar.spacing = 1
-        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebar = SidebarView(service: service)
+        sidebar.onOpen = { [weak self] path in
+            self?.activePane.navigate(to: path)
+            self?.focusActive()
+        }
+        sidebar.onConnect = { [weak self] in self?.showConnect() }
+        sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
+        sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
         sidebarBox.addSubview(sidebar)
 
         let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line)
@@ -115,11 +119,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             sidebarBox.heightAnchor.constraint(equalTo: row.heightAnchor), divider1.heightAnchor.constraint(equalTo: row.heightAnchor),
             divider2.heightAnchor.constraint(equalTo: row.heightAnchor),
             panes[0].view.heightAnchor.constraint(equalTo: row.heightAnchor), panes[1].view.heightAnchor.constraint(equalTo: row.heightAnchor),
-            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor, constant: 8),
-            sidebar.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor, constant: 8),
-            sidebar.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor, constant: -8),
+            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor), sidebar.bottomAnchor.constraint(equalTo: sidebarBox.bottomAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), sidebar.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
         ])
-        renderSidebar()
         setActive(activeIndex)
         Task { @MainActor [weak self] in
             guard let updates = await self?.service.jobUpdates() else { return }
@@ -139,6 +141,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         for job in jobs where !job.isActive && settled.insert(job.id).inserted {
             let touched = Set(job.touched)
             for pane in panes where touched.contains(pane.current) { pane.reload() }
+            sidebar.refresh(touched)
             // A clean result needs no attention; anything skipped or failed stays visible until dismissed.
             if job.errors.isEmpty && job.skipped == 0 {
                 let id = job.id
@@ -149,108 +152,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         }
     }
 
-    private var places: [LocalPlace] = []
-
-    private func renderSidebar() {
-        sidebar.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        places = service.localPlaces()
-        var lastGroup: LocalPlace.Group?
-        for (i, place) in places.enumerated() {
-            if place.group != lastGroup {
-                let header = label(place.group == .favorite ? "FAVORITES" : "VOLUMES", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim)
-                sidebar.addArrangedSubview(header)
-                sidebar.setCustomSpacing(4, after: header)
-                if lastGroup != nil, let prev = sidebar.arrangedSubviews.dropLast().last { sidebar.setCustomSpacing(14, after: prev) }
-                lastGroup = place.group
-            }
-            let b = NSButton(title: place.name, target: self, action: #selector(openPlace(_:)))
-            b.tag = i
-            b.isBordered = false
-            b.font = Fonts.ui()
-            b.contentTintColor = Palette.fg1
-            b.image = NSImage(systemSymbolName: place.group == .favorite ? "folder" : "internaldrive", accessibilityDescription: nil)
-            b.imagePosition = .imageLeading
-            b.toolTip = place.path
-            sidebar.addArrangedSubview(b)
-        }
-        if let last = sidebar.arrangedSubviews.last { sidebar.setCustomSpacing(14, after: last) }
-        let header = label("NETWORK · PERMANENT", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim)
-        sidebar.addArrangedSubview(header)
-        sidebar.setCustomSpacing(4, after: header)
-        for (i, status) in volumes.enumerated() {
-            let online = status.state.isOnline
-            var needsAuth = false
-            var detail = status.record.url
-            switch status.state {
-            case .offline(let why): detail += "\nOffline: \(why). Retrying quietly."
-            case .needsAuth(let why): needsAuth = true; detail += "\n\(why). Right-click to reconnect or remove."
-            case .connecting, .unknown: detail += "\nConnecting…"
-            case .online: detail += status.latencyMs.map { "\nOnline · connected in \($0) ms" } ?? "\nOnline"
-            }
-            let b = NSButton(title: "", target: self, action: #selector(openVolume(_:)))
-            b.tag = i
-            b.isBordered = false
-            // Unreachable is a look, not an event: pale and italic, with a hollow dot.
-            let color = online ? Palette.fg1 : needsAuth ? Palette.mark : Palette.off
-            let font = online ? Fonts.ui() : NSFontManager.shared.convert(Fonts.ui(), toHaveTrait: .italicFontMask)
-            b.attributedTitle = NSAttributedString(string: status.record.displayName, attributes: [.foregroundColor: color, .font: font])
-            b.image = NSImage(systemSymbolName: online ? "circle.fill" : needsAuth ? "key.fill" : "circle", accessibilityDescription: online ? "online" : "offline")?
-                .withSymbolConfiguration(.init(pointSize: 7, weight: .bold))
-            b.contentTintColor = online ? Palette.ok : color
-            b.imagePosition = .imageLeading
-            b.toolTip = detail
-            let menu = NSMenu()
-            for (title, action) in [("Reconnect Now", #selector(retryVolume(_:))), ("Remove Volume", #selector(removeVolume(_:)))] {
-                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.tag = i
-            }
-            b.menu = menu
-            sidebar.addArrangedSubview(b)
-        }
-        let connect = NSButton(title: "+ Connect to server  ⌘K", target: self, action: #selector(showConnect))
-        connect.isBordered = false
-        connect.font = Fonts.ui(delta: -1)
-        connect.contentTintColor = Palette.link
-        if let last = sidebar.arrangedSubviews.last { sidebar.setCustomSpacing(8, after: last) }
-        sidebar.addArrangedSubview(connect)
-    }
-
     private(set) var volumes: [VolumeStatus] = []
 
     private func volumesChanged(_ new: [VolumeStatus]) {
         let before = Dictionary(uniqueKeysWithValues: volumes.map { ($0.id, $0.state.isOnline) })
         volumes = new
-        renderSidebar()
+        sidebar.update(volumes: new)
         // Colour returns by itself: a pane on a volume whose reachability flipped is refreshed without being asked.
         for status in new where before[status.id] != status.state.isOnline {
             if case .connecting = status.state { continue }
             for pane in panes where pane.current.volume == status.id { pane.reload() }
         }
-    }
-
-    @objc private func openPlace(_ sender: NSButton) {
-        activePane.navigateLocal(places[sender.tag].path)
-        focusActive()
-    }
-
-    @objc private func openVolume(_ sender: NSButton) {
-        guard volumes.indices.contains(sender.tag) else { return }
-        let record = volumes[sender.tag].record
-        activePane.navigate(to: VFSPath(volume: record.id, path: record.path))
-        focusActive()
-    }
-
-    @objc private func retryVolume(_ sender: NSMenuItem) {
-        guard volumes.indices.contains(sender.tag) else { return }
-        let id = volumes[sender.tag].id
-        Task { await service.retryVolume(id) }
-    }
-
-    @objc private func removeVolume(_ sender: NSMenuItem) {
-        guard volumes.indices.contains(sender.tag) else { return }
-        let id = volumes[sender.tag].id
-        Task { await service.removeVolume(id) }
     }
 
     @objc func showConnect() {
@@ -290,7 +202,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     @objc private func settingsChanged() {
         // Deferred one turn so the new appearance is in effect before colours are resolved again.
         DispatchQueue.main.async {
-            self.renderSidebar()
+            self.sidebar.render()
             self.panes.forEach { $0.applySettings() }
         }
     }
