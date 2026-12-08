@@ -105,6 +105,20 @@ struct HeadlessOverTheSocket {
         }
     }
 
+    @Test func switchingTheSocketOffDropsClientsAndRefusesNewOnes() async throws {
+        let rig = try Rig()
+        #expect(try await rig.client.call("core.info")["name"] == "Dualis")
+        let client = rig.client
+        let waiting = Task { try await client.call("events.subscribe") }
+        try await Task.sleep(for: .milliseconds(100))
+        rig.socket.stop()
+        await #expect(throws: RPCError.self) { try await waiting.value }
+        await #expect(throws: RPCError.self) { try await rig.client.call("core.info") }
+        let path = ServiceSocket.path(in: rig.root.appendingPathComponent("support"))
+        #expect(throws: UnixSocketError.self) { try UnixSocket.connect(path) }
+        #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
     @Test func aPluginVolumeIsMappedAndUsedThroughTheSocket() async throws {
         let rig = try Rig()
         try rig.installMemoryPlugin()

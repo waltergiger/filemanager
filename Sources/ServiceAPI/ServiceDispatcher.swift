@@ -390,20 +390,42 @@ public actor ServiceDispatcher {
 }
 
 /// Serves the dispatcher on a Unix socket in the support folder.
-public final class ServiceSocket: Sendable {
+public final class ServiceSocket: @unchecked Sendable {
     public static func path(in supportDir: URL) -> String { supportDir.appendingPathComponent("dualis.sock").path }
 
-    private let server: UnixSocketServer
+    private var server: UnixSocketServer!
+    private let lock = NSLock()
+    private var clients: [ObjectIdentifier: RPCPeer] = [:]
+    private var stopped = false
 
     public init(service: any DualisService, path: String) {
         let dispatcher = ServiceDispatcher(service: service)
-        server = UnixSocketServer(path: path) { fd in
-            RPCPeer(input: fd, output: fd) { method, params, peer in
+        server = UnixSocketServer(path: path) { [weak self] fd in
+            let peer = RPCPeer(input: fd, output: fd) { method, params, peer in
                 try await dispatcher.handle(method, params) { peer.notify($0, $1) }
-            }.start()
+            }
+            let key = ObjectIdentifier(peer)
+            peer.setCloseHandler { [weak self] in self?.lock.withLock { _ = self?.clients.removeValue(forKey: key) } }
+            let refused = self?.lock.withLock { () -> Bool in
+                if self?.stopped != false { return true }
+                self?.clients[key] = peer
+                return false
+            } ?? true
+            peer.start()
+            if refused { peer.close() }
         }
     }
 
     public func start() throws { try server.start() }
-    public func stop() { server.stop() }
+
+    /// Stops listening and hangs up on everyone connected; their running requests are cancelled.
+    public func stop() {
+        server.stop()
+        let open = lock.withLock { () -> [RPCPeer] in
+            stopped = true
+            defer { clients = [:] }
+            return Array(clients.values)
+        }
+        open.forEach { $0.close() }
+    }
 }

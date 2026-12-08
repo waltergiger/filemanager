@@ -26,6 +26,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hotkeyTogglesHide: Bool = true
     public var terminalApp: String = "Terminal"
     public var showHidden: Bool = false
+    /// Whether the app answers the command line tool and other programs on its local socket.
+    public var controlSocket: Bool = true
 
     public init() {}
 
@@ -43,6 +45,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         hotkeyTogglesHide = try c.decodeIfPresent(Bool.self, forKey: .hotkeyTogglesHide) ?? d.hotkeyTogglesHide
         terminalApp = try c.decodeIfPresent(String.self, forKey: .terminalApp) ?? d.terminalApp
         showHidden = try c.decodeIfPresent(Bool.self, forKey: .showHidden) ?? d.showHidden
+        controlSocket = try c.decodeIfPresent(Bool.self, forKey: .controlSocket) ?? d.controlSocket
     }
 }
 

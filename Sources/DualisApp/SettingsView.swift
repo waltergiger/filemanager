@@ -37,6 +37,13 @@ struct SettingsView: View {
             Section("Files") {
                 Toggle("Show hidden files", isOn: $store.value.showHidden)
             }
+            Section("Automation") {
+                Toggle("Let the command line tool and other apps control Dualis", isOn: $store.value.controlSocket)
+                Text(store.value.controlSocket
+                     ? "On: programs running under your account can use dualisctl or the local socket to browse, copy and delete on this Mac and on your mapped volumes, with their saved sign-ins. Stored passwords are never handed out."
+                     : "Off: the socket is closed and open connections are dropped. dualisctl then works on its own, without the running app.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("Terminal") {
                 Picker("Terminal app for F9", selection: $store.value.terminalApp) {
                     ForEach(TerminalLauncher.apps, id: \.name) { Text($0.name).tag($0.name) }
@@ -44,7 +51,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 500)
+        .frame(width: 520, height: 600)
         .onDisappear(perform: stopRecording)
     }
 

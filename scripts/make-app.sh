@@ -11,6 +11,8 @@ cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
 mkdir -p "$APP/Contents/Frameworks"
 cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
+mkdir -p "$APP/Contents/Resources"
+cp design/icon/Dualis.icns "$APP/Contents/Resources/Dualis.icns"
 # The command line tool and the sample plugin travel inside the bundle; the tool links the same SMB library.
 mkdir -p "$APP/Contents/SharedSupport/bin" "$APP/Contents/SharedSupport/Plugins/memory"
 cp .build/release/dualisctl "$APP/Contents/SharedSupport/bin/dualisctl"
@@ -27,6 +29,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>Dualis</string>
   <key>CFBundleIdentifier</key><string>dev.dualis.app</string>
   <key>CFBundleExecutable</key><string>Dualis</string>
+  <key>CFBundleIconFile</key><string>Dualis</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>

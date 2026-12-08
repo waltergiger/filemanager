@@ -8,12 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyTheme()
-        let service = InProcessService(supportDir: SettingsStore.supportDir)
-        main = MainWindowController(service: service)
-        // The command line tool and other programs of this user reach the same core through this socket. When a
-        // headless `dualisctl serve` already owns it, the app simply runs without one.
-        let socket = ServiceSocket(service: service, path: ServiceSocket.path(in: SettingsStore.supportDir))
-        if (try? socket.start()) != nil { self.socket = socket }
+        main = MainWindowController(service: InProcessService(supportDir: SettingsStore.supportDir))
+        applySocketSetting()
         buildMenu()
         main.window?.center()
         main.showWindow(nil)
@@ -25,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyCenter.shared.register(SettingsStore.shared.value.hotkey)
         NotificationCenter.default.addObserver(forName: SettingsStore.changed, object: nil, queue: .main) { [weak self] _ in
             self?.applyTheme()
+            self?.applySocketSetting()
             HotkeyCenter.shared.register(SettingsStore.shared.value.hotkey)
         }
     }
@@ -40,6 +37,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.saveSession()
         socket?.stop()
         main.service.shutdown()
+    }
+
+    /// Opens or closes the control socket to match Settings. Closing also drops clients that are connected, so
+    /// switching it off takes effect at once and not only for newcomers.
+    private func applySocketSetting() {
+        let wanted = SettingsStore.shared.value.controlSocket
+        if wanted, socket == nil {
+            let made = ServiceSocket(service: main.service, path: ServiceSocket.path(in: SettingsStore.supportDir))
+            // When a headless `dualisctl serve` already owns the socket, the app simply runs without one.
+            if (try? made.start()) != nil { socket = made }
+        } else if !wanted, let open = socket {
+            open.stop()
+            socket = nil
+        }
     }
 
     private func applyTheme() {
