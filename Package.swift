@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Dualis", targets: ["DualisApp"]),
-        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations", "PaneCore", "ServiceAPI"]),
+        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations", "Tools", "PaneCore", "ServiceAPI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
@@ -34,8 +34,9 @@ let package = Package(
         .target(name: "CArchiveShim", linkerSettings: [.linkedLibrary("archive")]),
         .target(name: "ProviderArchive", dependencies: ["VFSCore", "CArchiveShim"]),
         .target(name: "ProviderRclone", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .target(name: "Tools", dependencies: ["VFSCore"]),
         .target(name: "ProviderWebDAV", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations"]),
+        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations", "Tools"]),
         .executableTarget(
             name: "DualisApp",
             dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
@@ -51,6 +52,7 @@ let package = Package(
         .testTarget(name: "ProviderFTPTests", dependencies: ["ProviderFTP", "VFSCore"]),
         .testTarget(name: "ProviderRcloneTests", dependencies: ["ProviderRclone", "VFSCore"]),
         .testTarget(name: "ProviderArchiveTests", dependencies: ["ProviderArchive", "VFSCore"]),
+        .testTarget(name: "ToolsTests", dependencies: ["Tools", "ProviderLocal", "VFSCore"]),
         .testTarget(name: "ServiceAPITests", dependencies: ["ServiceAPI", "Volumes", "DualisKit"]),
         .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
     ]

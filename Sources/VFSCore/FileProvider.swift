@@ -54,6 +54,10 @@ public protocol FileProvider: Sendable {
     /// chunks locally and send them here; `commit: false` means the transfer failed and anything collected is dropped.
     func finishWrite(_ path: String, commit: Bool) async throws
 
+    /// Sets the modification time (seconds since 1970). Copies call it so the copy carries the original's time and a
+    /// later directory comparison sees the two as equal. Optional: protocols without it throw `.unsupported`.
+    func setModified(_ path: String, to time: Double) async throws
+
     /// Fast path for a copy inside one provider (clone, server-side copy). Returns false when the provider has none.
     func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool
 }
@@ -66,6 +70,7 @@ extension FileProvider {
     public func read(_ path: String, offset: Int64, length: Int) async throws -> Data { throw VFSError.unsupported }
     public func write(_ path: String, offset: Int64, data: Data) async throws { throw VFSError.unsupported }
     public func finishWrite(_ path: String, commit: Bool) async throws {}
+    public func setModified(_ path: String, to time: Double) async throws { throw VFSError.unsupported }
     public func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool { false }
 }
 

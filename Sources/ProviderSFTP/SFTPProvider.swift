@@ -281,6 +281,14 @@ public actor SFTPProvider: ConnectableProvider {
         try await request { try await $0.rename(at: from, to: to) }
     }
 
+    public func setModified(_ path: String, to time: Double) async throws {
+        await closeHandles()
+        let stamp = Date(timeIntervalSince1970: time)
+        try await request {
+            try await $0.setAttributes(at: path, to: SFTPFileAttributes(accessModificationTime: .init(accessTime: stamp, modificationTime: stamp)))
+        }
+    }
+
     public func write(_ path: String, offset: Int64, data: Data) async throws {
         if writeHandle?.path != path || offset == 0 {
             try? await writeHandle?.file.close()

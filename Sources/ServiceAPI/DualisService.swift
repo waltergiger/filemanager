@@ -8,6 +8,7 @@ import ProviderFTP
 import ProviderRclone
 import ProviderSMB
 import ProviderWebDAV
+import Tools
 import VFSCore
 import Volumes
 
@@ -20,6 +21,17 @@ import Volumes
 @_exported import struct Operations.JobSnapshot
 
 @_exported import struct ProviderLocal.LocalPlace
+@_exported import enum Tools.ChecksumAlgorithm
+@_exported import enum Tools.MultiRename
+@_exported import struct Tools.RenameProposal
+@_exported import struct Tools.RenameRule
+@_exported import enum Tools.SearchEvent
+@_exported import struct Tools.SearchHit
+@_exported import struct Tools.SearchQuery
+@_exported import struct Tools.SyncItem
+@_exported import enum Tools.SyncMode
+@_exported import struct Tools.SyncOptions
+@_exported import enum Tools.SyncPlanner
 @_exported import enum VFSCore.VFSError
 
 /// The only surface the UI may use. In M0 it runs in-process; in M2 the same protocol is served over XPC.
@@ -50,6 +62,17 @@ public protocol DualisService: Sendable {
     func resumeJob(_ id: UInt64) async
     func cancelJob(_ id: UInt64) async
     func dismissJob(_ id: UInt64) async
+
+    // Tools. All of them work on any mix of volumes, since they only use the provider contract.
+    func findFiles(in root: VFSPath, query: SearchQuery) async -> AsyncThrowingStream<SearchEvent, Error>
+    /// Carries out the proposals that change a name and have no problem. Returns one message per failure.
+    func renameItems(in folder: VFSPath, _ proposals: [RenameProposal]) async -> [String]
+    func checksum(_ path: VFSPath, algorithm: ChecksumAlgorithm) async throws -> String
+    /// Offset of the first differing byte, nil when the two files are identical.
+    func firstDifference(_ a: VFSPath, _ b: VFSPath) async throws -> Int64?
+    func scanSync(left: VFSPath, right: VFSPath, options: SyncOptions) async throws -> [SyncItem]
+    /// Turns the chosen actions into ordinary background jobs and returns their ids.
+    func applySync(_ items: [SyncItem], left: VFSPath, right: VFSPath) async -> [UInt64]
 
     /// Stops helper processes. Called once when the app quits.
     func shutdown()
@@ -121,6 +144,84 @@ public final class InProcessService: DualisService {
     public func cancelJob(_ id: UInt64) async { await engine.cancel(id) }
     public func dismissJob(_ id: UInt64) async { await engine.dismiss(id) }
     public func shutdown() { RcloneDaemon.terminateNow() }
+
+    // MARK: Tools
+
+    public func findFiles(in root: VFSPath, query: SearchQuery) async -> AsyncThrowingStream<SearchEvent, Error> {
+        do {
+            return FileSearch.run(root: root, query: query, provider: try await provider(root))
+        } catch {
+            return AsyncThrowingStream { $0.finish(throwing: error) }
+        }
+    }
+
+    public func renameItems(in folder: VFSPath, _ proposals: [RenameProposal]) async -> [String] {
+        let todo = proposals.filter { $0.changes && $0.problem == nil }
+        guard !todo.isEmpty else { return [] }
+        let p: any FileProvider
+        do { p = try await provider(folder) } catch { return [(error as? VFSError)?.message ?? "Volume not available"] }
+        var failures: [String] = []
+        let leaving = Set(todo.map(\.oldName))
+        // A name that another item in the batch still holds (a → b while b → c, or a swap) is freed first by
+        // parking its holder under a temporary name; otherwise the order of the list would decide who gets overwritten.
+        var steps: [(from: String, to: String, label: String)] = []
+        var second: [(from: String, to: String, label: String)] = []
+        for (i, item) in todo.enumerated() {
+            if leaving.contains(item.newName) {
+                let parked = ".dualis-rename-\(UUID().uuidString.prefix(8))-\(i)"
+                steps.append((item.oldName, parked, item.oldName))
+                second.append((parked, item.newName, item.oldName))
+            } else {
+                second.append((item.oldName, item.newName, item.oldName))
+            }
+        }
+        for step in steps + second {
+            do {
+                // Renaming onto an existing file would silently replace it on most volumes. A change of case only is
+                // the same file on case-insensitive volumes and must be let through.
+                if step.from.lowercased() != step.to.lowercased(), (try? await p.stat(folder.appending(step.to).path)) != nil {
+                    throw VFSError.exists
+                }
+                try await p.rename(folder.appending(step.from).path, to: folder.appending(step.to).path)
+            } catch {
+                failures.append("\(step.label): \((error as? VFSError)?.message ?? error.localizedDescription)")
+            }
+        }
+        return failures
+    }
+
+    public func checksum(_ path: VFSPath, algorithm: ChecksumAlgorithm) async throws -> String {
+        try await Checksum.compute(path.path, provider: try await provider(path), algorithm: algorithm)
+    }
+
+    public func firstDifference(_ a: VFSPath, _ b: VFSPath) async throws -> Int64? {
+        try await ContentCompare.firstDifference(a.path, on: try await provider(a), b.path, on: try await provider(b))
+    }
+
+    public func scanSync(left: VFSPath, right: VFSPath, options: SyncOptions) async throws -> [SyncItem] {
+        try await SyncPlanner.scan(left: left, on: try await provider(left), right: right, on: try await provider(right), options: options)
+    }
+
+    public func applySync(_ items: [SyncItem], left: VFSPath, right: VFSPath) async -> [UInt64] {
+        func parent(_ relative: String) -> String { relative.contains("/") ? String(relative[..<relative.lastIndex(of: "/")!]) : "" }
+        func at(_ root: VFSPath, _ relative: String) -> VFSPath { relative.isEmpty ? root : VFSPath(volume: root.volume, path: root.path + "/" + relative) }
+        var jobs: [UInt64] = []
+        // One copy job per target folder: the engine copies a set of sources into one destination.
+        for (action, from, to) in [(SyncItem.Action.copyRight, left, right), (.copyLeft, right, left)] {
+            let groups = Dictionary(grouping: items.filter { $0.action == action }, by: { parent($0.relativePath) })
+            for folder in groups.keys.sorted() {
+                let sources = groups[folder]!.map { at(from, $0.relativePath) }
+                jobs.append(await engine.submit(JobRequest(kind: .copy, sources: sources, destination: at(to, folder), conflict: .overwrite)))
+            }
+        }
+        for (action, root) in [(SyncItem.Action.deleteRight, right), (.deleteLeft, left)] {
+            let doomed = items.filter { $0.action == action }.map { at(root, $0.relativePath) }
+            guard !doomed.isEmpty else { continue }
+            // Local deletions go to the Trash so a wrong sync direction can be undone; remote volumes have no Trash.
+            jobs.append(await engine.submit(JobRequest(kind: .delete(toTrash: root.volume == VFSPath.localVolume), sources: doomed)))
+        }
+        return jobs
+    }
 
     private func provider(_ path: VFSPath) async throws -> any FileProvider {
         if path.volume == VFSPath.localVolume { return local }

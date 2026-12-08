@@ -328,6 +328,10 @@ public actor OperationEngine {
                 if data.count < chunkSize { break }
             }
             try await dest.finishWrite(to.path, commit: true)
+            // Best effort: not every protocol can set a time, and a copy without it is still a good copy.
+            if let modified = try? await source.stat(from.path).modified, modified > 0 {
+                try? await dest.setModified(to.path, to: modified)
+            }
         } catch {
             try? await dest.finishWrite(to.path, commit: false)
             // A half-written target must not be mistaken for a complete file later.

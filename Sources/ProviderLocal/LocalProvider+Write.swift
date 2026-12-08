@@ -97,3 +97,13 @@ extension LocalProvider {
         }.value
     }
 }
+
+extension LocalProvider {
+    public func setModified(_ path: String, to time: Double) async throws {
+        do {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: time)], ofItemAtPath: path)
+        } catch {
+            throw VFSError.io(EIO)
+        }
+    }
+}

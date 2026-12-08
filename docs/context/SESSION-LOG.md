@@ -48,3 +48,11 @@
 - Archive volumes are addressed as `archive:<local file>`; entry names with `..` are ignored and extraction never uses a name from the archive as an output path.
 - Connect sheet has six protocols; the canvas `Connect` board is now behind the app (no rclone tab there).
 - Test servers, all bound to 127.0.0.1: `rclone/rclone serve webdav` (plain and with a self-signed certificate), `delfer/alpine-ftp-server` (vsftpd, plain and TLS), `rclone/rclone serve ftp` (MLSD), `rclone/rclone rcd --rc-serve`.
+
+## 2026-12-08 — M4: find files, multi-rename, sync, compare, checksums
+- New `Tools` module (depends on `VFSCore` only): `FileSearch`, `MultiRename`, `SyncPlanner`, `Checksum`, `ContentCompare`. Pure planning plus provider reads, so it runs on any volume and is unit-tested without UI.
+- `ServiceAPI` exposes it: `findFiles`, `renameItems` (two-phase, safe for swaps), `scanSync` / `applySync` (turns the plan into ordinary engine jobs), `checksum`, `firstDifference`.
+- Provider contract gained `setModified`; the engine applies the source time after a copy (best effort). Without it a sync would report every copied file as different on the next scan.
+- UI: Tools menu and four SwiftUI sheets in `Tools+UI.swift`; panes expose `targetEntries` and `siblingNames`.
+- 64 tests pass without servers; server-backed suites were not re-run. Checked in the app on a scratch folder (see STATUS).
+- Decisions D24–D26.

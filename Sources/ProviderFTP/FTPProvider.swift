@@ -283,6 +283,20 @@ public actor FTPProvider: ConnectableProvider {
         try await command(["RNFR \(a)", "RNTO \(b)"])
     }
 
+    /// MFMT is an extension; servers without it reject the command and the copy simply keeps its upload time.
+    public func setModified(_ path: String, to time: Double) async throws {
+        let clean = try Self.safe(path)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMddHHmmss"
+        do {
+            try await command(["MFMT \(f.string(from: Date(timeIntervalSince1970: time))) \(clean)"])
+        } catch let error as VFSError where error == .permissionDenied || error == .io(EIO) {
+            throw VFSError.unsupported
+        }
+    }
+
     public func write(_ path: String, offset: Int64, data: Data) async throws {
         recent = nil
         // Offset 0 stores a fresh file; later chunks are appended, which is what the engine's sequential writes need.

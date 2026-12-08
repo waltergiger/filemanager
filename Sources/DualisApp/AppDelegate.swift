@@ -80,6 +80,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Home", #selector(goHome), "h", [.command, .shift]),
             item("Other Pane", #selector(otherPane), "\t", []),
         ])
+        menu("Tools", [
+            item("Find Files…", #selector(findFiles), String(UnicodeScalar(NSF7FunctionKey)!), [.option]),
+            item("Multi-Rename…", #selector(multiRename), "m"),
+            item("Synchronize Folders…", #selector(syncFolders), "y"), .separator(),
+            item("Compare by Content", #selector(compareContent), "="),
+            item("Checksums…", #selector(checksums), "k", [.command, .shift]),
+        ])
         NSApp.mainMenu = bar
     }
 
@@ -89,6 +96,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePin() { main.activePane.togglePin() }
     @objc private func terminalHere() { main.activePane.openTerminal() }
     @objc private func connect() { main.showConnect() }
+    @objc private func findFiles() { main.showFind() }
+    @objc private func multiRename() { main.showMultiRename() }
+    @objc private func syncFolders() { main.showSync() }
+    @objc private func compareContent() { main.compareByContent() }
+    @objc private func checksums() { main.showChecksums() }
     @objc private func refresh() { main.activePane.reload() }
     @objc private func toggleHidden() { SettingsStore.shared.value.showHidden.toggle() }
     @objc private func themeDark() { SettingsStore.shared.value.theme = .dark }

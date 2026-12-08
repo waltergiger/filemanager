@@ -293,6 +293,13 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         return []
     }
 
+    var targetEntries: [Entry] {
+        let names = Set(targetNames)
+        return entries.filter { names.contains($0.name) }
+    }
+
+    var siblingNames: Set<String> { Set(entries.map(\.name)).subtracting([Self.parentName]) }
+
     func clearMarks() {
         marked.removeAll()
         table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<entries.count), columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))

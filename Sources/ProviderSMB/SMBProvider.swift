@@ -250,6 +250,12 @@ public actor SMBProvider: ConnectableProvider {
         try await request(a.share) { try await $0.moveItem(atPath: a.inner, toPath: b.inner) }
     }
 
+    public func setModified(_ path: String, to time: Double) async throws {
+        guard let at = Self.locate(path), !at.inner.isEmpty else { throw VFSError.permissionDenied }
+        let stamp = Date(timeIntervalSince1970: time)
+        try await request(at.share) { try await $0.setAttributes(attributes: [.contentModificationDateKey: stamp], ofItemAtPath: at.inner) }
+    }
+
     public func write(_ path: String, offset: Int64, data: Data) async throws {
         guard let at = Self.locate(path), !at.inner.isEmpty else { throw VFSError.permissionDenied }
         try await request(at.share) { manager in
