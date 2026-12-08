@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return i
         }
         menu("Dualis", [
+            item("About Dualis", #selector(openAbout)), .separator(),
             item("Settings…", #selector(openSettings), ","), .separator(),
             item("Hide Dualis", #selector(NSApplication.hide(_:)), "h", appTarget: true),
             item("Quit Dualis", #selector(NSApplication.terminate(_:)), "q", appTarget: true),
@@ -110,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func goSidebar() { main.focusSidebar() }
+    @objc private func openAbout() { AboutWindowController.shared.show() }
     @objc private func openSettings() { SettingsWindowController.shared.show() }
     @objc private func newTab() { main.activePane.newTab() }
     @objc private func closeTab() { main.activePane.closeTab() }

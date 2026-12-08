@@ -31,20 +31,121 @@ extension MainWindowController {
     func paneDropped(_ payload: DragPayload, on destination: VFSPath, move: Bool) {
         Task { @MainActor [weak self] in
             let sources = await payload.resolved()
-            guard let self else { return }
-            if let refusal = DropRules.refusal(sources: sources, destination: destination) { return self.activePane.flash(refusal.message) }
-            if destination.archiveFile != nil { return self.activePane.flash("Archives are read-only.") }
-            let offline = Set(sources.map(\.volume) + [destination.volume]).contains { id in
-                self.volumes.first { $0.id == id }.map { !$0.state.isOnline } ?? false
+            self?.window?.makeKeyAndOrderFront(nil)
+            self?.transfer(sources, to: destination, move: move)
+        }
+    }
+
+    private func isOffline(_ volumes: some Sequence<String>) -> Bool {
+        Set(volumes).contains { id in self.volumes.first { $0.id == id }.map { !$0.state.isOnline } ?? false }
+    }
+
+    private static let offlineNote = "This volume is offline. It reconnects on its own when the server is reachable."
+
+    /// Copy or move started from anywhere but F5/F6: checks what a pane's own state checks there, then asks.
+    func transfer(_ sources: [VFSPath], to destination: VFSPath, move: Bool) {
+        if let refusal = DropRules.refusal(sources: sources, destination: destination) { return activePane.flash(refusal.message) }
+        if destination.archiveFile != nil { return activePane.flash("Archives are read-only.") }
+        // Same rule as F5 on a pale pane: no queue of failures against an unreachable server.
+        if isOffline(sources.map(\.volume) + [destination.volume]) { return activePane.flash(Self.offlineNote) }
+        // Nothing can be taken out of an archive, so a move from one is a copy.
+        let canMove = move && !sources.contains { $0.archiveFile != nil }
+        confirmTransfer(move: canMove, sources: sources, destination: destination) { [weak self] in
+            self?.panes.forEach { $0.clearMarks() }
+        }
+    }
+
+    private func askName(title: String, detail: String, value: String, button: String, siblingsOf folder: VFSPath, renaming old: String? = nil,
+                         accepted: @escaping (String) -> Void) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "Name"
+        field.stringValue = value
+        alert.accessoryView = field
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return self?.focusActive() ?? () }
+            let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+            if let problem = FileNames.problem(name) {
+                self.focusActive()
+                return self.activePane.flash(problem)
             }
-            // Same rule as F5 on a pale pane: no queue of failures against an unreachable server.
-            if offline { return self.activePane.flash("This volume is offline. It reconnects on its own when the server is reachable.") }
-            // Nothing can be taken out of an archive, so a move from one is a copy.
-            let canMove = move && !sources.contains { $0.archiveFile != nil }
-            self.window?.makeKeyAndOrderFront(nil)
-            self.confirmTransfer(move: canMove, sources: sources, destination: destination) { [weak self] in
-                self?.panes.forEach { $0.clearMarks() }
+            Task { @MainActor in
+                // Renaming onto an existing name would replace that item on some servers without a word.
+                let siblings = ((try? await self.service.list(folder))?.entries ?? []).map(\.name)
+                if FileNames.clashes(name, with: siblings, renaming: old) {
+                    self.activePane.flash("“\(name)” already exists in that folder.")
+                } else {
+                    accepted(name)
+                }
+                self.focusActive()
             }
+        }
+    }
+
+    func promptNewFolder(in folder: VFSPath, created: @escaping (String) -> Void = { _ in }) {
+        if folder.archiveFile != nil { return activePane.flash("Archives are read-only.") }
+        if isOffline([folder.volume]) { return activePane.flash(Self.offlineNote) }
+        askName(title: "New folder", detail: "in \(paneLabel(for: folder))", value: "", button: "Create", siblingsOf: folder) { [weak self] name in
+            Task { @MainActor in
+                guard let self else { return }
+                do {
+                    try await self.service.makeDirectory(folder.appending(name))
+                    created(name)
+                    self.sidebar.refresh([folder])
+                } catch {
+                    self.activePane.flash("New folder: \((error as? VFSError)?.message ?? error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func promptRename(_ item: VFSPath) {
+        guard !item.isRoot, item.archiveFile == nil else { return activePane.flash("This cannot be renamed.") }
+        if isOffline([item.volume]) { return activePane.flash(Self.offlineNote) }
+        let folder = item.parent, old = item.lastComponent
+        askName(title: "Rename “\(old)”", detail: "in \(paneLabel(for: folder))", value: old, button: "Rename", siblingsOf: folder, renaming: old) { [weak self] name in
+            guard name != old else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                let failures = await self.service.renameItems(in: folder, [RenameProposal(oldName: old, newName: name)])
+                if let first = failures.first { return self.activePane.flash("Rename: \(first)") }
+                self.sidebar.renamed(item, to: folder.appending(name))
+                for pane in self.panes {
+                    if pane.current == folder {
+                        pane.reload(select: name)
+                    } else if pane.current == item || DropRules.isInside(pane.current, item) {
+                        // The pane was showing the renamed folder or something below it: follow it to the new name.
+                        pane.navigate(to: VFSPath(volume: item.volume, path: folder.appending(name).path + pane.current.path.dropFirst(item.path.count)))
+                    }
+                }
+            }
+        }
+    }
+
+    func confirmDelete(_ sources: [VFSPath], permanent wantsPermanent: Bool, started: @escaping () -> Void = {}) {
+        guard let window, !sources.isEmpty else { return }
+        if sources.contains(where: { $0.archiveFile != nil }) { return activePane.flash("Archives are read-only.") }
+        if isOffline(sources.map(\.volume)) { return activePane.flash(Self.offlineNote) }
+        // Remote volumes have no Trash, so deleting there is always permanent and says so.
+        let permanent = wantsPermanent || sources.contains { $0.volume != VFSPath.localVolume }
+        let what = sources.count == 1 ? "“\(sources[0].lastComponent)”" : "\(sources.count) items"
+        let alert = NSAlert()
+        alert.messageText = permanent ? "Delete \(what) permanently?" : "Move \(what) to the Trash?"
+        alert.informativeText = permanent ? "This cannot be undone." : "You can restore it from the Trash. Hold ⇧ with F8 to delete permanently."
+        alert.alertStyle = permanent ? .critical : .warning
+        alert.addButton(withTitle: permanent ? "Delete" : "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            defer { self?.focusActive() }
+            guard response == .alertFirstButtonReturn, let self else { return }
+            started()
+            Task { await self.service.submit(JobRequest(kind: .delete(toTrash: !permanent), sources: sources)) }
         }
     }
 
@@ -65,28 +166,8 @@ extension MainWindowController {
 
         switch action {
         case .newFolder:
-            let alert = NSAlert()
-            alert.messageText = "New folder"
-            alert.informativeText = "in \(pane.currentPath)"
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-            field.placeholderString = "Folder name"
-            alert.accessoryView = field
-            alert.addButton(withTitle: "Create")
-            alert.addButton(withTitle: "Cancel")
-            alert.window.initialFirstResponder = field
-            alert.beginSheetModal(for: window) { [weak self] response in
-                let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-                // A slash would silently create or address a different folder than the one typed.
-                guard response == .alertFirstButtonReturn, !name.isEmpty, !name.contains("/") else { return self?.focusActive() ?? () }
-                Task { @MainActor in
-                    do {
-                        try await self?.service.makeDirectory(here.appending(name))
-                        self?.panes.filter { $0.current == pane.current }.forEach { $0.reload(select: $0 === pane ? name : nil) }
-                    } catch {
-                        pane.flash("New folder: \((error as? VFSError)?.message ?? error.localizedDescription)")
-                    }
-                    self?.focusActive()
-                }
+            promptNewFolder(in: here) { [weak self] name in
+                self?.panes.filter { $0.current == here }.forEach { $0.reload(select: $0 === pane ? name : nil) }
             }
 
         case .copy, .move:
@@ -95,21 +176,8 @@ extension MainWindowController {
             confirmTransfer(move: isMove, sources: sources, destination: other.current) { pane.clearMarks() }
 
         case .delete(let wantsPermanent):
-            // Remote volumes have no Trash, so deleting there is always permanent and says so.
-            let permanent = wantsPermanent || !pane.isLocal
             guard !sources.isEmpty else { return pane.flash("Nothing selected.") }
-            let alert = NSAlert()
-            alert.messageText = permanent ? "Delete \(what) permanently?" : "Move \(what) to the Trash?"
-            alert.informativeText = permanent ? "This cannot be undone." : "You can restore it from the Trash. Hold ⇧ with F8 to delete permanently."
-            alert.alertStyle = permanent ? .critical : .warning
-            alert.addButton(withTitle: permanent ? "Delete" : "Move to Trash")
-            alert.addButton(withTitle: "Cancel")
-            alert.beginSheetModal(for: window) { [weak self] response in
-                defer { self?.focusActive() }
-                guard response == .alertFirstButtonReturn, let self else { return }
-                pane.clearMarks()
-                Task { await self.service.submit(JobRequest(kind: .delete(toTrash: !permanent), sources: sources)) }
-            }
+            confirmDelete(sources, permanent: wantsPermanent) { pane.clearMarks() }
 
         case .view:
             guard let entry = pane.cursorEntry, !entry.isDirectory else { return pane.flash("F3 views files. Put the cursor on a file.") }

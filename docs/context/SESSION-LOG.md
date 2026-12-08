@@ -96,3 +96,10 @@
 
 ## 2026-12-08 — Version 0.6.0
 - `VERSION` file read by `make-app.sh`; build number = commit count. Tagged `v0.6.0` (first tag; 0.1.0 was never bumped before).
+
+## 2026-12-08 — Sidebar file operations and About window
+- `PaneCore/FileNames.swift`: one name check and clash test for new folder and rename (3 tests).
+- `Operations+UI`: `promptNewFolder`, `promptRename`, `confirmDelete` and `transfer` are shared by panes, drops and the sidebar menu; new names are checked against the folder's listing before anything is renamed or created.
+- `SidebarView`: `onFile` actions in the menu; `renamed(_:to:)` carries the expanded state over.
+- `AboutWindow.swift` (SwiftUI) and Dualis › About Dualis; `make-app.sh` writes `DualisCommit`, `DualisBuildDate`, `DualisAuthor`.
+- 97 tests pass. Decision D37 (replaces the "no file operations" half of D35).

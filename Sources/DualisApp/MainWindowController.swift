@@ -8,7 +8,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private(set) var panes: [PaneViewController] = []
     private var activeIndex = 0
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
-    private var sidebar: SidebarView!
+    private(set) var sidebar: SidebarView!
 
     var activePane: PaneViewController { panes[activeIndex] }
 
@@ -63,6 +63,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             self.focusActive()
         }
         sidebar.onDrop = { [weak self] payload, destination, move in self?.paneDropped(payload, on: destination, move: move) }
+        sidebar.onFile = { [weak self] action, path in
+            guard let self else { return }
+            switch action {
+            case .newFolder: self.promptNewFolder(in: path) { [weak self] _ in self?.panes.filter { $0.current == path }.forEach { $0.reload() } }
+            case .rename: self.promptRename(path)
+            case .copyToActivePane: self.transfer([path], to: self.activePane.current, move: false)
+            case .moveToActivePane: self.transfer([path], to: self.activePane.current, move: true)
+            case .delete(let permanent): self.confirmDelete([path], permanent: permanent)
+            }
+        }
         sidebar.onLeave = { [weak self] in self?.focusActive() }
         sidebar.onTerminal = { [weak self] path in
             if path.volume != VFSPath.localVolume {

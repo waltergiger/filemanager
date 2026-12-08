@@ -65,6 +65,9 @@ private final class RowButton: NSButton, NSDraggingSource {
 /// Tab or Esc goes back to the pane.
 final class SidebarView: NSView, NSMenuDelegate {
     enum Target { case active, other, newTab }
+    enum FileAction { case newFolder, rename, copyToActivePane, moveToActivePane, delete(permanent: Bool) }
+
+    var onFile: (FileAction, VFSPath) -> Void = { _, _ in }
 
     var onOpen: (VFSPath, Target) -> Void = { _, _ in }
     var onLeave: () -> Void = {}
@@ -188,6 +191,20 @@ final class SidebarView: NSView, NSMenuDelegate {
         let stale = paths.filter { children[$0] != nil }
         guard !stale.isEmpty else { return }
         stale.forEach { children[$0] = nil }
+        render()
+    }
+
+    /// A folder got a new name: what was open below it stays open under the new one.
+    func renamed(_ old: VFSPath, to new: VFSPath) {
+        func moved(_ path: VFSPath) -> VFSPath? {
+            guard path == old || DropRules.isInside(path, old) else { return nil }
+            return VFSPath(volume: new.volume, path: new.path + path.path.dropFirst(old.path.count))
+        }
+        expanded = Set(expanded.map { moved($0) ?? $0 })
+        children = children.filter { moved($0.key) == nil }
+        children[old.parent] = nil
+        if cursorKey == "f|\(old.volume)|\(old.path)" { cursorKey = "f|\(new.volume)|\(new.path)" }
+        save()
         render()
     }
 
@@ -645,6 +662,32 @@ final class SidebarView: NSView, NSMenuDelegate {
         // A shell exists for local folders and SSH servers only.
         if isLocal || record?.proto == .sftp { add(isLocal ? "Open Terminal Here" : "Open SSH Session", #selector(menuTerminal)) }
         add("Copy Path", #selector(menuCopyPath))
+
+        // File operations. Each one asks before it does anything; none runs against an offline volume.
+        var online = true
+        if case .volume(let status) = row.item { online = status.state.isOnline }
+        var isFolder = false
+        if case .folder = row.item { isFolder = true }
+        var isFavorite = false
+        if case .place(let place) = row.item { isFavorite = place.group == .favorite }
+        menu.addItem(.separator())
+        add("New Folder Inside…", #selector(menuNewFolder), enabled: online)
+        // Home, a disk or a whole server is not something to rename, move or delete from a menu.
+        if isFolder { add("Rename…", #selector(menuRename)) }
+        if isFolder || isFavorite { add("Copy to Active Pane…", #selector(menuCopyToPane)) }
+        if isFolder {
+            add("Move to Active Pane…", #selector(menuMoveToPane))
+            menu.addItem(.separator())
+            if isLocal {
+                add("Move to Trash…", #selector(menuTrash))
+                let forever = add("Delete Permanently…", #selector(menuDeleteForever))
+                // Shown in place of "Move to Trash" while ⌥ is held.
+                forever.isAlternate = true
+                forever.keyEquivalentModifierMask = .option
+            } else {
+                add("Delete Permanently…", #selector(menuDeleteForever))
+            }
+        }
         if case .volume(let status) = row.item {
             add("Copy Address", #selector(menuCopyAddress))
             menu.addItem(.separator())
@@ -667,6 +710,12 @@ final class SidebarView: NSView, NSMenuDelegate {
     @objc private func menuOpenOther() { menuRow?.path.map { onOpen($0, .other) } }
     @objc private func menuOpenNewTab() { menuRow?.path.map { onOpen($0, .newTab) } }
     @objc private func menuToggle() { indexOfMenuRow().map(toggleRow) }
+    @objc private func menuNewFolder() { menuRow?.path.map { onFile(.newFolder, $0) } }
+    @objc private func menuRename() { menuRow?.path.map { onFile(.rename, $0) } }
+    @objc private func menuCopyToPane() { menuRow?.path.map { onFile(.copyToActivePane, $0) } }
+    @objc private func menuMoveToPane() { menuRow?.path.map { onFile(.moveToActivePane, $0) } }
+    @objc private func menuTrash() { menuRow?.path.map { onFile(.delete(permanent: false), $0) } }
+    @objc private func menuDeleteForever() { menuRow?.path.map { onFile(.delete(permanent: true), $0) } }
     @objc private func menuTerminal() { menuRow?.path.map(onTerminal) }
 
     @objc private func menuRefresh() {

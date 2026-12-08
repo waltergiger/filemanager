@@ -7,6 +7,10 @@ APP=build/Dualis.app
 # The version lives in one file; the build number is the commit count, so it rises by itself.
 VERSION=$(cat VERSION)
 BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+# Shown in About Dualis. Date and author come from git, so nothing personal is written into the sources.
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "")
+BUILD_DATE=$(git log -1 --format=%cs 2>/dev/null || date +%F)
+AUTHOR=$(git config user.name 2>/dev/null | sed 's/[<>&]//g' || echo "")
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
@@ -38,6 +42,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>DualisCommit</key><string>$COMMIT</string>
+  <key>DualisBuildDate</key><string>$BUILD_DATE</string>
+  <key>DualisAuthor</key><string>$AUTHOR</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
