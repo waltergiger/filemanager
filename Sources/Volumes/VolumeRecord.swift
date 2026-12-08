@@ -15,7 +15,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
         }
 
         /// Protocols with a working provider in this build.
-        public var isAvailable: Bool { self == .sftp }
+        public var isAvailable: Bool { self == .sftp || self == .smb }
     }
 
     public enum Auth: String, Codable, CaseIterable, Sendable { case password, keyFile }
@@ -31,6 +31,8 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public var keyPath: String?
     /// Pinned on first successful connect; a different key later is treated as a possible impostor.
     public var hostKeyFingerprint: String?
+    /// SMB only: refuse servers that cannot encrypt the session (SMB3). Optional so older config files still load.
+    public var requireEncryption: Bool?
 
     public init(id: String = UUID().uuidString, name: String = "", proto: Proto = .sftp, host: String = "", port: Int = 22,
                 user: String = "", path: String = "/", auth: Auth = .keyFile, keyPath: String? = nil, hostKeyFingerprint: String? = nil) {

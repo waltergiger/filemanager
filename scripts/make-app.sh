@@ -7,6 +7,10 @@ APP=build/Dualis.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
+# The SMB client wraps libsmb2 (LGPL) and is therefore linked dynamically; it has to travel inside the bundle.
+mkdir -p "$APP/Contents/Frameworks"
+cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,4 +28,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+# Editing the load commands voids the linker's ad-hoc signature, and Apple silicon refuses to run unsigned code.
+codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP"
 echo "Built $APP"

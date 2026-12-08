@@ -28,3 +28,14 @@
 - `stat` follows links, so link detection compares `realpath(parent)/name` with `realpath(path)`; recursive copy/delete never descend through a link.
 - Test server recipe: user-level `sshd -D -f <config>` on 127.0.0.1:2222 with `UsePAM no`, key auth only, `Subsystem sftp internal-sftp`.
 - AppKit: text labels need a low horizontal compression resistance or a long path widens the window.
+
+## 2026-12-08 — M2, part 2: SMB
+- New target `ProviderSMB` on AMSMB2 (libsmb2). Paths are `/share/folder/file`; the root lists shares; one session per share, opened lazily.
+- AMSMB2 is a dynamic library (libsmb2 is LGPL): `make-app.sh` now copies it to `Contents/Frameworks`, adds the rpath and re-signs ad hoc. Without the re-sign Apple silicon refuses to launch the app.
+- libsmb2 reports a rejected logon as `ECONNREFUSED`, the same code as a closed port; the provider tells them apart by the status text.
+- Server-side copy (`FSCTL_SRV_COPYCHUNK` via `copyItem`) is refused by Samba and leaves the session unusable, so it was removed; same-share copies use the streamed path.
+- Removing a non-empty folder "succeeds" silently over SMB (delete-on-close); the provider checks for emptiness first and returns `ENOTEMPTY`.
+- `write(data:toPath:)` refuses an existing file; offset 0 therefore removes the target first.
+- Connect sheet: a pasted URL's port was overwritten by the protocol's default; fixed. SMB shows "Share" and a "Require encryption" toggle instead of the SSH key fields.
+- New `ServiceAPITests` target: volume → probe → copy up → list → copy back → delete, through the same door the UI uses.
+- Test server recipe: `docker run -d -p 127.0.0.1:4450:445 -e NAME=test -e USER=dualis -e PASS=<random> dockurr/samba`.

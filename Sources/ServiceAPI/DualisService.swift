@@ -3,6 +3,7 @@ import Foundation
 import Operations
 import ProviderLocal
 import ProviderSFTP
+import ProviderSMB
 import VFSCore
 import Volumes
 
@@ -56,6 +57,12 @@ public final class InProcessService: DualisService {
     public init(supportDir: URL, secrets: any SecretStore = KeychainSecretStore()) {
         let local = local
         let volumes = VolumeManager(storeURL: supportDir.appendingPathComponent("volumes.json"), secrets: secrets) { record, secret in
+            if record.proto == .smb {
+                // The first path component is the share; without one the volume opens on the server's share list.
+                let share = record.path.split(separator: "/").first.map(String.init)
+                return SMBProvider(config: SMBConfig(host: record.host, port: record.port, user: record.user, password: secret ?? "",
+                                                     initialShare: share, requireEncryption: record.requireEncryption ?? false))
+            }
             guard record.proto == .sftp else { return nil }
             let auth: SFTPConfig.Auth = record.auth == .password
                 ? .password(secret ?? "")

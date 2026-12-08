@@ -87,7 +87,8 @@ protocol; the XPC split is switched on in M2. The module boundary is identical i
 | `VFSCore` | `FileProvider` protocol, router, connection pool, cancellation and timeouts. | DualisKit |
 | `ProviderLocal` | `getattrlistbulk` listing, FSEvents watching, clonefile/copyfile, Trash. | VFSCore |
 | `ProviderSSH` | SFTP + SCP (libssh2 or swift-nio-ssh), host-key pinning, agent and key auth. | VFSCore |
-| `ProviderNet` | SMB (libsmb2), NFS (libnfs), FTP/FTPS and WebDAV (libcurl / URLSession). | VFSCore |
+| `ProviderSMB` | SMB 2/3 via AMSMB2 (libsmb2); a volume is a server, shares are its top-level folders. | VFSCore |
+| `ProviderNet` | NFS (libnfs), FTP/FTPS and WebDAV (libcurl / URLSession). | VFSCore |
 | `ProviderRclone` | Bridge to `rclone rcd` for S3, cloud drives and everything else. | VFSCore |
 | `ProviderArchive` | Archives as folders via libarchive (zip, 7z, tar.*, rar read, dmg/iso read). | VFSCore |
 | `Volumes` | Volume registry, persistence, state machine, reachability monitor. | VFSCore |

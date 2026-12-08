@@ -22,7 +22,7 @@ struct ConnectView: View {
                 Spacer()
                 Text("Paste a URL to fill everything at once").font(.caption).foregroundStyle(.secondary)
             }
-            TextField("sftp://user@host:22/path", text: $url)
+            TextField("sftp://user@host:22/path  or  smb://user@nas/share", text: $url)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .onChange(of: url) { _, text in
@@ -40,12 +40,16 @@ struct ConnectView: View {
                 ForEach(VolumeRecord.Proto.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }
             }
             .pickerStyle(.segmented)
-            .onChange(of: record.proto) { _, proto in
-                record.port = proto.defaultPort
-                portText = String(proto.defaultPort)
+            .onChange(of: record.proto) { old, proto in
+                // A pasted URL may carry its own port; only a port that was the old default follows the protocol.
+                if record.port == old.defaultPort {
+                    record.port = proto.defaultPort
+                    portText = String(proto.defaultPort)
+                }
+                if proto != .sftp { record.auth = .password }
             }
             if !record.proto.isAvailable {
-                Text("\(record.proto.rawValue.uppercased()) arrives in the next milestone. SFTP works today.")
+                Text("\(record.proto.rawValue.uppercased()) arrives in the next milestone. SFTP and SMB work today.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -60,20 +64,25 @@ struct ConnectView: View {
                 GridRow {
                     Text("User")
                     TextField("user", text: $record.user)
-                    Text("Path")
-                    TextField("/", text: $record.path).frame(width: 160)
+                    Text(record.proto == .smb ? "Share" : "Path")
+                    TextField(record.proto == .smb ? "/share · empty lists all" : "/", text: $record.path).frame(width: 160)
                 }
                 GridRow {
-                    Text("Sign in")
-                    Picker("", selection: $record.auth) {
-                        Text("SSH key file").tag(VolumeRecord.Auth.keyFile)
-                        Text("Password").tag(VolumeRecord.Auth.password)
+                    Text(record.proto == .smb ? "Security" : "Sign in")
+                    if record.proto == .smb {
+                        Toggle("Require encryption", isOn: Binding(get: { record.requireEncryption ?? false }, set: { record.requireEncryption = $0 }))
+                            .help("Refuses servers that cannot encrypt the session (SMB 3). Leave off for older NAS firmware.")
+                    } else {
+                        Picker("", selection: $record.auth) {
+                            Text("SSH key file").tag(VolumeRecord.Auth.keyFile)
+                            Text("Password").tag(VolumeRecord.Auth.password)
+                        }
+                        .labelsHidden()
                     }
-                    .labelsHidden()
                     Text("Name")
                     TextField("shown in sidebar", text: $record.name).frame(width: 160)
                 }
-                if record.auth == .keyFile {
+                if record.auth == .keyFile && record.proto == .sftp {
                     GridRow {
                         Text("Key file")
                         TextField("~/.ssh/id_ed25519", text: Binding(get: { record.keyPath ?? "" }, set: { record.keyPath = $0 }))
@@ -111,6 +120,8 @@ struct ConnectView: View {
         r.host = r.host.trimmingCharacters(in: .whitespaces)
         r.user = r.user.trimmingCharacters(in: .whitespaces)
         if r.path.isEmpty { r.path = "/" }
+        if !r.path.hasPrefix("/") { r.path = "/" + r.path }
+        if r.proto != .sftp { r.auth = .password; r.keyPath = nil }
         if r.name.isEmpty { r.name = r.host }
         return r
     }
@@ -122,7 +133,7 @@ struct ConnectView: View {
         Task { @MainActor in
             let (state, fingerprint) = await service.testVolume(r, secret: secret.isEmpty ? nil : secret)
             switch state {
-            case .online: result = ("Reachable · host key \(fingerprint ?? "n/a")", true)
+            case .online: result = (fingerprint.map { "Reachable · host key \($0)" } ?? "Reachable · signed in", true)
             case .offline(let why), .needsAuth(let why): result = (why, false)
             default: result = ("No answer", false)
             }

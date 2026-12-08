@@ -6,10 +6,11 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Dualis", targets: ["DualisApp"]),
-        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "Volumes", "Operations", "PaneCore", "ServiceAPI"]),
+        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "Volumes", "Operations", "PaneCore", "ServiceAPI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
+        .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
     ],
     targets: [
         .target(name: "DualisKit"),
@@ -23,7 +24,12 @@ let package = Package(
             dependencies: ["VFSCore", .product(name: "Citadel", package: "Citadel")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "Volumes", "Operations"]),
+        .target(
+            name: "ProviderSMB",
+            dependencies: ["VFSCore", .product(name: "AMSMB2", package: "AMSMB2")],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "Volumes", "Operations"]),
         .executableTarget(
             name: "DualisApp",
             dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
@@ -34,6 +40,8 @@ let package = Package(
         .testTarget(name: "OperationsTests", dependencies: ["Operations", "ProviderLocal", "VFSCore"]),
         .testTarget(name: "VolumesTests", dependencies: ["Volumes", "VFSCore"]),
         .testTarget(name: "ProviderSFTPTests", dependencies: ["ProviderSFTP", "VFSCore"]),
+        .testTarget(name: "ProviderSMBTests", dependencies: ["ProviderSMB", "VFSCore"]),
+        .testTarget(name: "ServiceAPITests", dependencies: ["ServiceAPI", "Volumes", "DualisKit"]),
         .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
     ]
 )

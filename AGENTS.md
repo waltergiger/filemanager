@@ -15,7 +15,7 @@ pale state for unreachable volumes.
 
 ## Build and test
 - `swift build`, `swift test`, `./scripts/make-app.sh` (creates `build/Dualis.app`).
-- Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `ProviderSFTP`; `Volumes` (permanent mappings, offline state machine, Keychain); `Operations` (background job engine); `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core); `DualisApp` (AppKit).
+- Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `ProviderSFTP`; `ProviderSMB`; `Volumes` (permanent mappings, offline state machine, Keychain); `Operations` (background job engine); `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core); `DualisApp` (AppKit).
 
 ## Rules
 - No file-system or network call on the main thread, ever.
