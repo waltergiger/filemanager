@@ -97,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Enclosing Folder", #selector(goParent), String(UnicodeScalar(NSUpArrowFunctionKey)!)),
             item("Home", #selector(goHome), "h", [.command, .shift]),
             item("Other Pane", #selector(otherPane), "\t", []),
+            item("Sidebar", #selector(goSidebar), "s", [.command, .option]),
         ])
         menu("Tools", [
             item("Find Files…", #selector(findFiles), String(UnicodeScalar(NSF7FunctionKey)!), [.option]),
@@ -108,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = bar
     }
 
+    @objc private func goSidebar() { main.focusSidebar() }
     @objc private func openSettings() { SettingsWindowController.shared.show() }
     @objc private func newTab() { main.activePane.newTab() }
     @objc private func closeTab() { main.activePane.closeTab() }

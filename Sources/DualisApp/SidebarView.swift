@@ -7,10 +7,28 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+private final class RowView: NSStackView {
+    var fill: NSColor? { didSet { if fill != oldValue { needsDisplay = true } } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let fill else { return }
+        fill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+    }
+}
+
 /// The left column: favourites, local volumes and permanent network volumes. Every one of them opens into a tree of
 /// its folders, loaded one level at a time and only when asked for, so an unreachable server is never touched here.
-final class SidebarView: NSView {
-    var onOpen: (VFSPath) -> Void = { _ in }
+///
+/// Keys while the sidebar has the focus: arrows move and open/close branches, Return opens in the active pane,
+/// ⌘Return in the other pane, ⌥Return in a new tab, Space toggles, ⌃Return or ⇧F10 shows the menu, letters jump,
+/// Tab or Esc goes back to the pane.
+final class SidebarView: NSView, NSMenuDelegate {
+    enum Target { case active, other, newTab }
+
+    var onOpen: (VFSPath, Target) -> Void = { _, _ in }
+    var onLeave: () -> Void = {}
+    var onTerminal: (VFSPath) -> Void = { _ in }
     var onConnect: () -> Void = {}
     var onRetry: (String) -> Void = { _ in }
     var onRemove: (String) -> Void = { _ in }
@@ -28,6 +46,26 @@ final class SidebarView: NSView {
         var depth = 0
         var path: VFSPath?
         var canExpand = false
+
+        var selectable: Bool { if case .note = item { false } else { true } }
+        var title: String {
+            switch item {
+            case .section(_, let title): title
+            case .place(let p): p.name
+            case .volume(let s): s.record.displayName
+            case .folder(let n), .note(let n): n
+            }
+        }
+        /// Survives a redraw so the cursor stays on the same thing when rows above it come and go.
+        var key: String {
+            switch item {
+            case .section(let key, _): "s|" + key
+            case .place: "p|" + (path?.path ?? "")
+            case .volume(let s): "v|" + s.id
+            case .folder: "f|\(path?.volume ?? "")|\(path?.path ?? "")"
+            case .note: ""
+            }
+        }
     }
 
     /// More than this many subfolders are not drawn; the pane is the place for long lists.
@@ -42,6 +80,14 @@ final class SidebarView: NSView {
     private var loading = Set<VFSPath>()
     private var volumes: [VolumeStatus] = []
     private var rows: [Row] = []
+    private var rowViews: [RowView] = []
+    private var cursor: Int?
+    private var cursorKey = ""
+    private var typed = (text: "", at: Date.distantPast)
+    private let contextMenu = NSMenu()
+    private var menuRow: Row?
+    /// Set when the menu is opened from the keyboard, where there is no mouse position to find the row by.
+    private var menuFromKeyboard = false
     private let stack = NSStackView()
     private let scroll = NSScrollView()
 
@@ -76,6 +122,9 @@ final class SidebarView: NSView {
             stack.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -6),
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -8),
         ])
+        contextMenu.delegate = self
+        contextMenu.autoenablesItems = false
+        menu = contextMenu
         render()
     }
 
@@ -175,12 +224,16 @@ final class SidebarView: NSView {
 
     func render() {
         rows = buildRows()
+        restoreCursor()
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        rowViews = []
         for (i, row) in rows.enumerated() {
             let view = self.view(for: row, index: i)
             if case .section = row.item, i > 0, let previous = stack.arrangedSubviews.last { stack.setCustomSpacing(12, after: previous) }
             stack.addArrangedSubview(view)
+            rowViews.append(view)
         }
+        paintCursor()
         let connect = NSButton(title: "+ Connect to server  ⌘K", target: self, action: #selector(connectPressed))
         connect.isBordered = false
         connect.font = Fonts.ui(delta: -1)
@@ -209,10 +262,13 @@ final class SidebarView: NSView {
         return v
     }
 
-    private func view(for row: Row, index: Int) -> NSView {
-        let line = NSStackView()
+    private func view(for row: Row, index: Int) -> RowView {
+        let line = RowView()
         line.orientation = .horizontal
         line.spacing = 2
+        line.menu = contextMenu
+        // Full width, so the cursor bar and the right-click area do not depend on the length of the name.
+        line.widthAnchor.constraint(equalToConstant: 186).isActive = true
         if row.depth > 0 { line.addArrangedSubview(spacer(CGFloat(row.depth) * 12)) }
 
         switch row.item {
@@ -222,6 +278,8 @@ final class SidebarView: NSView {
             b.tag = index
             b.isBordered = false
             b.attributedTitle = NSAttributedString(string: title, attributes: [.font: Fonts.ui(.semibold, delta: -3), .foregroundColor: Palette.dim])
+            b.alignment = .left
+            b.menu = contextMenu
             line.addArrangedSubview(b)
             return line
         case .note(let text):
@@ -248,7 +306,9 @@ final class SidebarView: NSView {
         b.tag = index
         b.isBordered = false
         b.imagePosition = .imageLeading
+        b.alignment = .left
         b.lineBreakMode = .byTruncatingMiddle
+        b.menu = contextMenu
         switch row.item {
         case .place(let place):
             b.attributedTitle = NSAttributedString(string: place.name, attributes: [.font: Fonts.ui(), .foregroundColor: Palette.fg1])
@@ -278,36 +338,36 @@ final class SidebarView: NSView {
                 .withSymbolConfiguration(.init(pointSize: 7, weight: .bold))
             b.contentTintColor = online ? Palette.ok : color
             b.toolTip = detail
-            let menu = NSMenu()
-            for (title, action) in [("Reconnect Now", #selector(retry(_:))), ("Remove Volume", #selector(remove(_:)))] {
-                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.representedObject = status.id
-            }
-            b.menu = menu
         default: break
         }
         line.addArrangedSubview(b)
         // Long names give way instead of widening the column.
         b.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        line.widthAnchor.constraint(lessThanOrEqualToConstant: 186).isActive = true
+        b.setContentHuggingPriority(.init(1), for: .horizontal)
         return line
     }
 
     // MARK: Actions
 
     @objc private func toggle(_ sender: NSButton) {
-        guard rows.indices.contains(sender.tag) else { return }
-        let row = rows[sender.tag]
+        setCursor(sender.tag)
+        toggleRow(sender.tag)
+    }
+
+    private func toggleRow(_ index: Int) {
+        guard rows.indices.contains(index) else { return }
+        let row = rows[index]
         if case .section(let key, _) = row.item {
             if let at = state.collapsedSections.firstIndex(of: key) { state.collapsedSections.remove(at: at) } else { state.collapsedSections.append(key) }
-        } else if let path = row.path {
+        } else if let path = row.path, row.canExpand {
             if expanded.remove(path) != nil {
                 // Opening it again reads the folder afresh.
                 children[path] = nil
             } else {
                 expanded.insert(path)
             }
+        } else {
+            return
         }
         save()
         render()
@@ -315,10 +375,234 @@ final class SidebarView: NSView {
 
     @objc private func open(_ sender: NSButton) {
         guard rows.indices.contains(sender.tag), let path = rows[sender.tag].path else { return }
-        onOpen(path)
+        setCursor(sender.tag)
+        onOpen(path, NSEvent.modifierFlags.contains(.command) ? .other : .active)
     }
 
     @objc private func connectPressed() { onConnect() }
-    @objc private func retry(_ sender: NSMenuItem) { (sender.representedObject as? String).map(onRetry) }
-    @objc private func remove(_ sender: NSMenuItem) { (sender.representedObject as? String).map(onRemove) }
+
+    // MARK: Cursor
+
+    private var isFocused: Bool { window?.firstResponder === self }
+
+    private func restoreCursor() {
+        guard let old = cursor else { return }
+        if rows.indices.contains(old), rows[old].key == cursorKey { return }
+        let same = rows.indices.filter { rows[$0].key == cursorKey }
+        if let nearest = same.min(by: { abs($0 - old) < abs($1 - old) }) {
+            cursor = nearest
+        } else {
+            // Its row is gone (a parent was closed, a volume removed): fall back to the nearest line above.
+            cursor = rows.indices.last { $0 <= old && rows[$0].selectable } ?? rows.firstIndex(where: \.selectable)
+            cursorKey = cursor.map { rows[$0].key } ?? ""
+        }
+    }
+
+    private func setCursor(_ index: Int?, reveal: Bool = false) {
+        cursor = index.flatMap { rows.indices.contains($0) && rows[$0].selectable ? $0 : nil }
+        cursorKey = cursor.map { rows[$0].key } ?? ""
+        paintCursor()
+        if reveal, let cursor, rowViews.indices.contains(cursor) {
+            let view = rowViews[cursor]
+            view.scrollToVisible(view.bounds.insetBy(dx: 0, dy: -6))
+        }
+    }
+
+    private func paintCursor() {
+        let focused = isFocused
+        for (i, view) in rowViews.enumerated() {
+            view.fill = i == cursor ? (focused ? Palette.cursor : Palette.line) : nil
+        }
+    }
+
+    private var treeRows: [TreeRow] {
+        rows.map { row in
+            if case .section(let key, let title) = row.item {
+                return TreeRow(depth: 0, title: title, expandable: true, expanded: !state.collapsedSections.contains(key))
+            }
+            return TreeRow(depth: row.depth + 1, title: row.title, selectable: row.selectable, expandable: row.canExpand,
+                           expanded: row.path.map(expanded.contains) ?? false)
+        }
+    }
+
+    // MARK: Keyboard
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        if cursor == nil { setCursor(rows.firstIndex { $0.path != nil } ?? rows.firstIndex(where: \.selectable)) }
+        DispatchQueue.main.async { [weak self] in self?.paintCursor() }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        DispatchQueue.main.async { [weak self] in self?.paintCursor() }
+        return true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let keys: [UInt16: TreeKey] = [126: .up, 125: .down, 123: .left, 124: .right, 115: .home, 119: .end, 116: .pageUp, 121: .pageDown]
+        if let key = keys[event.keyCode] {
+            let page = max(1, Int(scroll.contentView.bounds.height / 19) - 1)
+            switch TreeNavigation.move(key, from: cursor, in: treeRows, page: page) {
+            case .cursor(let index): setCursor(index, reveal: true)
+            case .expand(let index), .collapse(let index): toggleRow(index)
+            case .none: break
+            }
+            return
+        }
+        switch event.keyCode {
+        case 36, 76:
+            guard let cursor, rows.indices.contains(cursor) else { return }
+            if flags.contains(.control) {
+                showMenuAtCursor()
+            } else if let path = rows[cursor].path {
+                onOpen(path, flags.contains(.command) ? .other : flags.contains(.option) ? .newTab : .active)
+            } else {
+                toggleRow(cursor)
+            }
+        case 49:
+            if let cursor { toggleRow(cursor) }
+        case 109 where flags.contains(.shift):
+            showMenuAtCursor()
+        case 48, 53:
+            onLeave()
+        default:
+            guard flags.isDisjoint(with: [.command, .control]), let text = event.characters, !text.isEmpty,
+                  text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }) else {
+                super.keyDown(with: event)
+                return
+            }
+            // Letters typed within a second build one prefix, as in the panes.
+            let now = Date()
+            typed = (now.timeIntervalSince(typed.at) < 1 ? typed.text + text : text, now)
+            if let hit = TreeNavigation.match(prefix: typed.text, from: cursor, in: treeRows) { setCursor(hit, reveal: true) }
+        }
+    }
+
+    func focusCursor() {
+        window?.makeFirstResponder(self)
+        if let cursor { setCursor(cursor, reveal: true) }
+    }
+
+    // MARK: Context menu
+
+    private func showMenuAtCursor() {
+        guard let cursor, rowViews.indices.contains(cursor) else { return }
+        menuFromKeyboard = true
+        let view = rowViews[cursor]
+        contextMenu.popUp(positioning: nil, at: NSPoint(x: 24, y: view.bounds.midY), in: view)
+        menuFromKeyboard = false
+    }
+
+    private func rowUnderMouse() -> Int? {
+        guard let event = NSApp.currentEvent, event.window === window else { return nil }
+        let point = stack.convert(event.locationInWindow, from: nil)
+        return rowViews.firstIndex { $0.frame.insetBy(dx: 0, dy: -1).contains(NSPoint(x: $0.frame.midX, y: point.y)) }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let index = menuFromKeyboard ? cursor : rowUnderMouse()
+        if !menuFromKeyboard { setCursor(index) }
+        menuRow = index.flatMap { rows.indices.contains($0) && rows[$0].selectable ? rows[$0] : nil }
+
+        @discardableResult func add(_ title: String, _ action: Selector, enabled: Bool = true) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            return item
+        }
+        guard let row = menuRow else {
+            add("Connect to Server…", #selector(connectPressed))
+            add("Collapse All Folders", #selector(menuCollapseAll), enabled: !expanded.isEmpty)
+            return
+        }
+        if case .section(let key, _) = row.item {
+            add(state.collapsedSections.contains(key) ? "Expand" : "Collapse", #selector(menuToggle))
+            add("Collapse All Folders", #selector(menuCollapseAll), enabled: !expanded.isEmpty)
+            return
+        }
+        guard let path = row.path else { return }
+        let isOpen = expanded.contains(path)
+        let isLocal = path.volume == VFSPath.localVolume
+        let record = volumes.first { $0.id == path.volume }?.record
+
+        add("Open", #selector(menuOpen))
+        add("Open in Other Pane", #selector(menuOpenOther))
+        add("Open in New Tab", #selector(menuOpenNewTab))
+        menu.addItem(.separator())
+        add(isOpen ? "Collapse" : "Expand", #selector(menuToggle), enabled: row.canExpand)
+        add("Refresh", #selector(menuRefresh), enabled: isOpen)
+        menu.addItem(.separator())
+        if isLocal { add("Reveal in Finder", #selector(menuReveal)) }
+        // A shell exists for local folders and SSH servers only.
+        if isLocal || record?.proto == .sftp { add(isLocal ? "Open Terminal Here" : "Open SSH Session", #selector(menuTerminal)) }
+        add("Copy Path", #selector(menuCopyPath))
+        if case .volume(let status) = row.item {
+            add("Copy Address", #selector(menuCopyAddress))
+            menu.addItem(.separator())
+            add("Reconnect Now", #selector(menuRetry), enabled: !status.state.isOnline)
+            add("Remove Volume", #selector(menuRemove))
+        }
+    }
+
+    private func indexOfMenuRow() -> Int? {
+        guard let row = menuRow else { return nil }
+        return rows.firstIndex { $0.key == row.key && $0.path == row.path }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func menuOpen() { menuRow?.path.map { onOpen($0, .active) } }
+    @objc private func menuOpenOther() { menuRow?.path.map { onOpen($0, .other) } }
+    @objc private func menuOpenNewTab() { menuRow?.path.map { onOpen($0, .newTab) } }
+    @objc private func menuToggle() { indexOfMenuRow().map(toggleRow) }
+    @objc private func menuTerminal() { menuRow?.path.map(onTerminal) }
+
+    @objc private func menuRefresh() {
+        guard let path = menuRow?.path else { return }
+        children = children.filter { $0.key != path && !($0.key.volume == path.volume && $0.key.path.hasPrefix(path.path.hasSuffix("/") ? path.path : path.path + "/")) }
+        render()
+    }
+
+    @objc private func menuCollapseAll() {
+        expanded.removeAll()
+        children.removeAll()
+        save()
+        render()
+    }
+
+    @objc private func menuReveal() {
+        guard let path = menuRow?.path, path.volume == VFSPath.localVolume else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path.path)])
+    }
+
+    @objc private func menuCopyPath() {
+        guard let path = menuRow?.path else { return }
+        // Remote paths in the form the command line tool accepts.
+        let name = volumes.first { $0.id == path.volume }?.record.displayName
+        copy(name.map { "\($0):\(path.path)" } ?? path.path)
+    }
+
+    @objc private func menuCopyAddress() {
+        // The address never contains the password: that lives in the Keychain only.
+        if case .volume(let status)? = menuRow?.item { copy(status.record.url) }
+    }
+
+    @objc private func menuRetry() {
+        if case .volume(let status)? = menuRow?.item { onRetry(status.id) }
+    }
+
+    @objc private func menuRemove() {
+        if case .volume(let status)? = menuRow?.item { onRemove(status.id) }
+    }
 }

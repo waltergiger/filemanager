@@ -78,3 +78,9 @@
 - Test server notes: Debian has no unfs3, so nfs-ganesha; it needs `--privileged`, `allow_set_io_flusher_fail`, an `/etc/mtab` link and a real Docker volume (VFS FSAL fails on overlayfs; MEM FSAL returns filler bytes). `CLOCK_MONOTONIC_COARSE` does not exist on macOS, hence `HAVE_CLOCK_GETTIME` stays undefined.
 - Sidebar rewritten as `SidebarView` (tree, see D34); `MainWindowController` only wires callbacks. `SidebarState` lives in `PaneCore`.
 - 84 tests pass without servers; NFS suite passes with the server. Decisions D32–D34 (D22 superseded).
+
+## 2026-12-08 — Sidebar keyboard navigation and context menu
+- `PaneCore/TreeNavigation.swift`: outline cursor rules and type-ahead as pure functions over `TreeRow` (6 tests); the view only maps key codes and applies the result.
+- `SidebarView`: is a first responder with a cursor that survives redraws (row key + nearest index); one shared `NSMenu` filled in `menuNeedsUpdate` for the row under the mouse or, from the keyboard, the cursor row; rows are full width (`RowView` draws the cursor bar).
+- `onOpen` now carries a target (active pane, other pane, new tab); ⌘-click on a row opens in the other pane. Go › Sidebar (⌥⌘S).
+- 90 tests pass. Decision D35.

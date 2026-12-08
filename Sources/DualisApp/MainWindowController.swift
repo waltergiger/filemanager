@@ -52,9 +52,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
 
         let sidebarBox = ColorView(Palette.bg1)
         sidebar = SidebarView(service: service)
-        sidebar.onOpen = { [weak self] path in
-            self?.activePane.navigate(to: path)
-            self?.focusActive()
+        sidebar.onOpen = { [weak self] path, target in
+            guard let self else { return }
+            switch target {
+            case .active: break
+            case .other: self.setActive(1 - self.activeIndex)
+            case .newTab: self.activePane.newTab()
+            }
+            self.activePane.navigate(to: path)
+            self.focusActive()
+        }
+        sidebar.onLeave = { [weak self] in self?.focusActive() }
+        sidebar.onTerminal = { [weak self] path in
+            if path.volume != VFSPath.localVolume {
+                self?.paneOpenShell(volume: path.volume)
+            } else if !TerminalLauncher.open(path: path.path) {
+                self?.activePane.flash("No terminal app found.")
+            }
         }
         sidebar.onConnect = { [weak self] in self?.showConnect() }
         sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
@@ -211,6 +225,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         activeIndex = index
         for (i, p) in panes.enumerated() { p.isActivePane = i == index }
     }
+
+    func focusSidebar() { sidebar.focusCursor() }
 
     func focusActive() {
         window?.makeFirstResponder(activePane.table)
