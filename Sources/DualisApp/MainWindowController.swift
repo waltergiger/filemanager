@@ -1,4 +1,5 @@
 import AppKit
+import DualisKit
 import PaneCore
 import ServiceAPI
 
@@ -34,7 +35,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         guard var s = sessionStore.load()?.restorable(), s.panes.count == 2 else { return .initial(home: home) }
         for p in s.panes.indices {
             // A folder that vanished since last launch falls back to home instead of opening on an error.
-            for t in s.panes[p].tabs.indices where !FileManager.default.fileExists(atPath: s.panes[p].tabs[t].path) {
+            for t in s.panes[p].tabs.indices where s.panes[p].tabs[t].volume == "local" && !FileManager.default.fileExists(atPath: s.panes[p].tabs[t].path) {
                 s.panes[p].tabs[t].path = home
             }
             if s.panes[p].tabs.isEmpty { s.panes[p] = PaneSession(tabs: [TabSession(path: home)]) }
@@ -124,6 +125,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             guard let updates = await self?.service.jobUpdates() else { return }
             for await jobs in updates { self?.jobsChanged(jobs) }
         }
+        Task { @MainActor [weak self] in
+            guard let updates = await self?.service.volumeUpdates() else { return }
+            for await statuses in updates { self?.volumesChanged(statuses) }
+        }
     }
 
     let transfers = TransfersView()
@@ -132,8 +137,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private func jobsChanged(_ jobs: [JobSnapshot]) {
         transfers.render(jobs)
         for job in jobs where !job.isActive && settled.insert(job.id).inserted {
-            let touched = Set(job.touched.map(\.path))
-            for pane in panes where touched.contains(pane.currentPath) { pane.reload() }
+            let touched = Set(job.touched)
+            for pane in panes where touched.contains(pane.current) { pane.reload() }
             // A clean result needs no attention; anything skipped or failed stays visible until dismissed.
             if job.errors.isEmpty && job.skipped == 0 {
                 let id = job.id
@@ -169,13 +174,103 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             sidebar.addArrangedSubview(b)
         }
         if let last = sidebar.arrangedSubviews.last { sidebar.setCustomSpacing(14, after: last) }
-        sidebar.addArrangedSubview(label("NETWORK", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim))
-        sidebar.addArrangedSubview(label("Permanent volumes arrive in M2", font: Fonts.ui(delta: -2), color: Palette.off))
+        let header = label("NETWORK · PERMANENT", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim)
+        sidebar.addArrangedSubview(header)
+        sidebar.setCustomSpacing(4, after: header)
+        for (i, status) in volumes.enumerated() {
+            let online = status.state.isOnline
+            var needsAuth = false
+            var detail = status.record.url
+            switch status.state {
+            case .offline(let why): detail += "\nOffline: \(why). Retrying quietly."
+            case .needsAuth(let why): needsAuth = true; detail += "\n\(why). Right-click to reconnect or remove."
+            case .connecting, .unknown: detail += "\nConnecting…"
+            case .online: detail += status.latencyMs.map { "\nOnline · connected in \($0) ms" } ?? "\nOnline"
+            }
+            let b = NSButton(title: "", target: self, action: #selector(openVolume(_:)))
+            b.tag = i
+            b.isBordered = false
+            // Unreachable is a look, not an event: pale and italic, with a hollow dot.
+            let color = online ? Palette.fg1 : needsAuth ? Palette.mark : Palette.off
+            let font = online ? Fonts.ui() : NSFontManager.shared.convert(Fonts.ui(), toHaveTrait: .italicFontMask)
+            b.attributedTitle = NSAttributedString(string: status.record.displayName, attributes: [.foregroundColor: color, .font: font])
+            b.image = NSImage(systemSymbolName: online ? "circle.fill" : needsAuth ? "key.fill" : "circle", accessibilityDescription: online ? "online" : "offline")?
+                .withSymbolConfiguration(.init(pointSize: 7, weight: .bold))
+            b.contentTintColor = online ? Palette.ok : color
+            b.imagePosition = .imageLeading
+            b.toolTip = detail
+            let menu = NSMenu()
+            for (title, action) in [("Reconnect Now", #selector(retryVolume(_:))), ("Remove Volume", #selector(removeVolume(_:)))] {
+                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.tag = i
+            }
+            b.menu = menu
+            sidebar.addArrangedSubview(b)
+        }
+        let connect = NSButton(title: "+ Connect to server  ⌘K", target: self, action: #selector(showConnect))
+        connect.isBordered = false
+        connect.font = Fonts.ui(delta: -1)
+        connect.contentTintColor = Palette.link
+        if let last = sidebar.arrangedSubviews.last { sidebar.setCustomSpacing(8, after: last) }
+        sidebar.addArrangedSubview(connect)
+    }
+
+    private(set) var volumes: [VolumeStatus] = []
+
+    private func volumesChanged(_ new: [VolumeStatus]) {
+        let before = Dictionary(uniqueKeysWithValues: volumes.map { ($0.id, $0.state.isOnline) })
+        volumes = new
+        renderSidebar()
+        // Colour returns by itself: a pane on a volume whose reachability flipped is refreshed without being asked.
+        for status in new where before[status.id] != status.state.isOnline {
+            if case .connecting = status.state { continue }
+            for pane in panes where pane.current.volume == status.id { pane.reload() }
+        }
     }
 
     @objc private func openPlace(_ sender: NSButton) {
-        activePane.navigate(to: places[sender.tag].path)
+        activePane.navigateLocal(places[sender.tag].path)
         focusActive()
+    }
+
+    @objc private func openVolume(_ sender: NSButton) {
+        guard volumes.indices.contains(sender.tag) else { return }
+        let record = volumes[sender.tag].record
+        activePane.navigate(to: VFSPath(volume: record.id, path: record.path))
+        focusActive()
+    }
+
+    @objc private func retryVolume(_ sender: NSMenuItem) {
+        guard volumes.indices.contains(sender.tag) else { return }
+        let id = volumes[sender.tag].id
+        Task { await service.retryVolume(id) }
+    }
+
+    @objc private func removeVolume(_ sender: NSMenuItem) {
+        guard volumes.indices.contains(sender.tag) else { return }
+        let id = volumes[sender.tag].id
+        Task { await service.removeVolume(id) }
+    }
+
+    @objc func showConnect() {
+        guard let window else { return }
+        ConnectSheet.present(on: window, service: service) { [weak self] record in
+            self?.activePane.navigate(to: VFSPath(volume: record.id, path: record.path))
+            self?.focusActive()
+        }
+    }
+
+    func paneLabel(for path: VFSPath) -> String {
+        guard path.volume != VFSPath.localVolume else { return path.path }
+        guard let record = volumes.first(where: { $0.id == path.volume })?.record else { return "unknown volume:\(path.path)" }
+        return "\(record.displayName):\(path.path)"
+    }
+
+    func paneOpenShell(volume: String) {
+        guard let record = volumes.first(where: { $0.id == volume })?.record,
+              let url = URL(string: "ssh://\(record.user.isEmpty ? "" : record.user + "@")\(record.host):\(record.port)") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func fkey(_ sender: NSButton) {
@@ -185,7 +280,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         } else if sender.tag == 6 {
             activePane.openTerminal()
         } else {
-            activePane.flash("Connect to server arrives in milestone M2.")
+            showConnect()
+            return
         }
         focusActive()
     }

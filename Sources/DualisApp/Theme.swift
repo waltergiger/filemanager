@@ -26,6 +26,7 @@ enum Palette {
     static let link = dyn(0x6cb0ff, 0x0a58c2)
     static let cursor = dyn(0x1d3a66, 0xd6e6fb)
     static let mark = dyn(0xffa657, 0xb3470a)
+    static let ok = dyn(0x3fb950, 0x1a7f37)
 }
 
 enum Fonts {

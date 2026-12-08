@@ -47,12 +47,22 @@ public struct AppSettings: Codable, Equatable, Sendable {
 }
 
 public struct TabSession: Codable, Equatable, Sendable {
+    public var volume: String
     public var path: String
     public var pinned: Bool
 
-    public init(path: String, pinned: Bool = false) {
+    public init(volume: String = "local", path: String, pinned: Bool = false) {
+        self.volume = volume
         self.path = path
         self.pinned = pinned
+    }
+
+    // Sessions written before network volumes existed have no volume key.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        volume = try c.decodeIfPresent(String.self, forKey: .volume) ?? "local"
+        path = try c.decode(String.self, forKey: .path)
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
     }
 }
 

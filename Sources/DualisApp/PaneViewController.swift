@@ -10,6 +10,8 @@ enum PaneAction {
 
 protocol PaneHost: AnyObject {
     func pane(_ pane: PaneViewController, wants action: PaneAction)
+    func paneLabel(for path: VFSPath) -> String
+    func paneOpenShell(volume: String)
     func paneBecameActive(_ pane: PaneViewController)
     func paneWantsSwitch(_ pane: PaneViewController)
     func paneSessionChanged()
@@ -85,6 +87,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     var currentPath: String { session.tabs[session.active].path }
+    var current: VFSPath { VFSPath(volume: session.tabs[session.active].volume, path: currentPath) }
+    var isLocal: Bool { current.volume == VFSPath.localVolume }
+    /// Set while the volume is offline: the last known listing is shown pale and read-only.
+    private(set) var pale = false
 
     init(service: DualisService, session: PaneSession) {
         self.service = service
@@ -99,6 +105,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
         pathBar.addSubview(pathLabel)
         statusBar.addSubview(statusLabel)
+        // Long remote paths must truncate inside the pane rather than push the window wider.
+        pathLabel.lineBreakMode = .byTruncatingHead
+        for l in [pathLabel, statusLabel] { l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
 
         let columns: [(String, String, CGFloat, SortSpec.Key?)] = [
             ("name", "Name", 220, .name), ("ext", "Ext", 56, .ext), ("size", "Size", 72, .size),
@@ -161,6 +170,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tabBar.onClose = { [weak self] in self?.closeTab($0) }
         tabBar.onTogglePin = { [weak self] in self?.togglePin($0) }
         tabBar.onNew = { [weak self] in self?.newTab() }
+        tabBar.titleForVolume = { [weak self] id in
+            guard let self else { return nil }
+            return self.host?.paneLabel(for: VFSPath(volume: id, path: "/")).replacingOccurrences(of: ":/", with: "")
+        }
         view = root
     }
 
@@ -185,8 +198,13 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     // MARK: Navigation
 
-    func navigate(to path: String, select name: String? = nil) {
-        session.tabs[session.active].path = VFSPath(path: path).path
+    func navigateLocal(_ path: String) {
+        navigate(to: VFSPath(path: path))
+    }
+
+    func navigate(to target: VFSPath, select name: String? = nil) {
+        session.tabs[session.active].volume = target.volume
+        session.tabs[session.active].path = target.path
         marked.removeAll()
         tabBar.render(session)
         host?.paneSessionChanged()
@@ -198,23 +216,26 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func reload(select name: String? = nil) {
         generation += 1
         let gen = generation
-        let path = currentPath
+        let path = current
         let keep = name ?? cursorEntry?.name
-        pathLabel.stringValue = path
+        pathLabel.stringValue = host?.paneLabel(for: path) ?? path.path
         Task { [service, sort] in
             let showHidden = SettingsStore.shared.value.showHidden
             do {
-                let listed = try await service.list(VFSPath(path: path))
+                let contents = try await service.list(path)
+                let listed = contents.entries
                 let arranged = await Task.detached(priority: .userInitiated) {
                     Listing.arrange(listed, sort: sort, showHidden: showHidden)
                 }.value
                 // A newer navigation supersedes this result; dropping it keeps slow folders from overwriting fast ones.
                 guard gen == self.generation else { return }
                 self.raw = listed
-                self.show(arranged, notice: nil, select: keep)
+                self.pale = contents.stale
+                self.show(arranged, notice: contents.stale ? "Offline · showing the last known listing" : nil, select: keep)
             } catch {
                 guard gen == self.generation else { return }
                 self.raw = []
+                self.pale = (error as? VFSError) == .offline || (error as? VFSError) == .timeout
                 let text = (error as? VFSError)?.message ?? error.localizedDescription
                 self.show([], notice: text, select: nil)
             }
@@ -258,9 +279,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     /// The folder a "here" action applies to: the folder under the cursor, else the pane's folder.
-    var contextFolder: String {
-        if let e = cursorEntry, e.isDirectory, e.name != Self.parentName { return VFSPath(path: currentPath).appending(e.name).path }
-        return currentPath
+    var contextFolder: VFSPath {
+        if let e = cursorEntry, e.isDirectory, e.name != Self.parentName { return current.appending(e.name) }
+        return current
     }
 
     /// Marked entries if any, otherwise the entry under the cursor, as in Total Commander.
@@ -277,26 +298,28 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func goParent() {
-        let here = VFSPath(path: currentPath)
+        let here = current
         guard !here.isRoot else { return }
-        navigate(to: here.parent.path, select: here.lastComponent)
+        navigate(to: here.parent, select: here.lastComponent)
     }
 
     @objc func openCursor() {
         guard let e = cursorEntry else { return }
         if e.name == Self.parentName { return goParent() }
-        let target = VFSPath(path: currentPath).appending(e.name).path
+        let target = current.appending(e.name)
         if e.isDirectory {
             navigate(to: target)
+        } else if isLocal {
+            NSWorkspace.shared.open(URL(fileURLWithPath: target.path))
         } else {
-            NSWorkspace.shared.open(URL(fileURLWithPath: target))
+            flash("Remote file: F3 views it, F5 copies it to the other pane.")
         }
     }
 
     // MARK: Tabs
 
     func newTab() {
-        session.tabs.append(TabSession(path: currentPath))
+        session.tabs.append(TabSession(volume: current.volume, path: currentPath))
         selectTab(session.tabs.count - 1)
     }
 
@@ -350,7 +373,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func openTerminal() {
-        if !TerminalLauncher.open(path: contextFolder) { flash("No terminal app found.") }
+        let folder = contextFolder
+        if folder.volume != VFSPath.localVolume {
+            host?.paneOpenShell(volume: folder.volume)
+        } else if !TerminalLauncher.open(path: folder.path) {
+            flash("No terminal app found.")
+        }
     }
 
     private func toggleMark() {
@@ -384,15 +412,15 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let isMarked = marked.contains(e.name)
         let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? FileCell ?? FileCell(id: column.identifier)
         let text: String
-        var color = isMarked ? Palette.mark : Palette.dim
+        var color = pale ? Palette.off : isMarked ? Palette.mark : Palette.dim
         var font = Fonts.list()
         switch column.identifier.rawValue {
         case "name":
             text = e.isDirectory ? e.name : e.stem
-            color = isMarked ? Palette.mark : e.isDirectory ? Palette.fg0 : Palette.fg2
+            color = pale ? Palette.off : isMarked ? Palette.mark : e.isDirectory ? Palette.fg0 : Palette.fg2
             if e.isDirectory { font = Fonts.list(bold: true) }
             cell.setIcon(e.isDirectory ? (e.isLink ? "folder.badge.gearshape" : "folder.fill") : (e.isLink ? "link" : "doc"),
-                         tint: e.isDirectory ? Palette.link : Palette.off)
+                         tint: e.isDirectory && !pale ? Palette.link : Palette.off)
         case "ext": text = e.ext
         case "size": text = e.isDirectory ? "<DIR>" : Format.size(e.size)
         case "modified": text = isParent || e.modified == 0 ? "" : Self.dateFormatter.string(from: Date(timeIntervalSince1970: e.modified))

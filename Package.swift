@@ -6,7 +6,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Dualis", targets: ["DualisApp"]),
-        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "Operations", "PaneCore", "ServiceAPI"]),
+        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "Volumes", "Operations", "PaneCore", "ServiceAPI"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
     ],
     targets: [
         .target(name: "DualisKit"),
@@ -14,7 +17,13 @@ let package = Package(
         .target(name: "ProviderLocal", dependencies: ["VFSCore"]),
         .target(name: "PaneCore", dependencies: ["DualisKit"]),
         .target(name: "Operations", dependencies: ["VFSCore"]),
-        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "Operations"]),
+        .target(name: "Volumes", dependencies: ["VFSCore"]),
+        .target(
+            name: "ProviderSFTP",
+            dependencies: ["VFSCore", .product(name: "Citadel", package: "Citadel")],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "Volumes", "Operations"]),
         .executableTarget(
             name: "DualisApp",
             dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
@@ -23,6 +32,8 @@ let package = Package(
         .testTarget(name: "DualisKitTests", dependencies: ["DualisKit"]),
         .testTarget(name: "ProviderLocalTests", dependencies: ["ProviderLocal", "VFSCore"]),
         .testTarget(name: "OperationsTests", dependencies: ["Operations", "ProviderLocal", "VFSCore"]),
+        .testTarget(name: "VolumesTests", dependencies: ["Volumes", "VFSCore"]),
+        .testTarget(name: "ProviderSFTPTests", dependencies: ["ProviderSFTP", "VFSCore"]),
         .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
     ]
 )

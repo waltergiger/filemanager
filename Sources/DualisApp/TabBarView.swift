@@ -6,6 +6,7 @@ final class TabBarView: ColorView {
     var onClose: ((Int) -> Void)?
     var onTogglePin: ((Int) -> Void)?
     var onNew: (() -> Void)?
+    var titleForVolume: ((String) -> String?)?
 
     private let stack = NSStackView()
 
@@ -29,7 +30,7 @@ final class TabBarView: ColorView {
     func render(_ pane: PaneSession) {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (i, tab) in pane.tabs.enumerated() {
-            let name = tab.path == "/" ? "/" : (tab.path as NSString).lastPathComponent
+            let name = tab.path == "/" ? (tab.volume == "local" ? "/" : titleForVolume?(tab.volume) ?? "/") : (tab.path as NSString).lastPathComponent
             let b = NSButton(title: name, target: self, action: #selector(select(_:)))
             b.tag = i
             b.isBordered = false

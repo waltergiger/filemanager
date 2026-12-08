@@ -7,7 +7,14 @@ extension MainWindowController {
         guard let window, let index = panes.firstIndex(of: pane) else { return }
         let other = panes[1 - index]
         let names = pane.targetNames
-        let here = VFSPath(path: pane.currentPath)
+        let here = pane.current
+        // An offline pane shows a cached listing; acting on it would only produce a queue of failures.
+        if pane.pale || other.pale {
+            switch action {
+            case .view where !pane.pale: break
+            default: return pane.flash("This volume is offline. It reconnects on its own when the server is reachable.")
+            }
+        }
         let sources = names.map(here.appending)
         let what = names.count == 1 ? "“\(names[0])”" : "\(names.count) items"
 
@@ -29,7 +36,7 @@ extension MainWindowController {
                 Task { @MainActor in
                     do {
                         try await self?.service.makeDirectory(here.appending(name))
-                        self?.panes.filter { $0.currentPath == pane.currentPath }.forEach { $0.reload(select: $0 === pane ? name : nil) }
+                        self?.panes.filter { $0.current == pane.current }.forEach { $0.reload(select: $0 === pane ? name : nil) }
                     } catch {
                         pane.flash("New folder: \((error as? VFSError)?.message ?? error.localizedDescription)")
                     }
@@ -42,7 +49,7 @@ extension MainWindowController {
             let isMove: Bool = { if case .move = action { return true } else { return false } }()
             let alert = NSAlert()
             alert.messageText = "\(isMove ? "Move" : "Copy") \(what)"
-            alert.informativeText = "to \(other.currentPath)\nRuns in the background; both panes stay usable."
+            alert.informativeText = "to \(paneLabel(for: other.current))\nRuns in the background; both panes stay usable."
             let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
             popup.addItems(withTitles: ["Skip files that already exist", "Overwrite files that already exist", "Keep both (rename the new one)"])
             alert.accessoryView = popup
@@ -52,12 +59,14 @@ extension MainWindowController {
                 defer { self?.focusActive() }
                 guard response == .alertFirstButtonReturn, let self else { return }
                 let policy = ConflictPolicy.allCases[popup.indexOfSelectedItem]
-                let request = JobRequest(kind: isMove ? .move : .copy, sources: sources, destination: VFSPath(path: other.currentPath), conflict: policy)
+                let request = JobRequest(kind: isMove ? .move : .copy, sources: sources, destination: other.current, conflict: policy)
                 pane.clearMarks()
                 Task { await self.service.submit(request) }
             }
 
-        case .delete(let permanent):
+        case .delete(let wantsPermanent):
+            // Remote volumes have no Trash, so deleting there is always permanent and says so.
+            let permanent = wantsPermanent || !pane.isLocal
             guard !sources.isEmpty else { return pane.flash("Nothing selected.") }
             let alert = NSAlert()
             alert.messageText = permanent ? "Delete \(what) permanently?" : "Move \(what) to the Trash?"
@@ -78,6 +87,7 @@ extension MainWindowController {
 
         case .edit:
             guard let entry = pane.cursorEntry, !entry.isDirectory else { return pane.flash("F4 edits files. Put the cursor on a file.") }
+            guard pane.isLocal else { return pane.flash("Editing remote files in place arrives later. Copy the file to a local folder first.") }
             let url = URL(fileURLWithPath: here.appending(entry.name).path)
             let editor = NSWorkspace.shared.urlForApplication(toOpen: .plainText) ?? URL(fileURLWithPath: "/System/Applications/TextEdit.app")
             NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())

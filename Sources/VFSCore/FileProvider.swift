@@ -7,6 +7,10 @@ public enum VFSError: Error, Equatable, Sendable {
     case permissionDenied
     case exists
     case unsupported
+    case offline
+    case timeout
+    case authFailed
+    case hostKeyChanged
     case unknownVolume(String)
     case io(Int32)
 
@@ -17,6 +21,10 @@ public enum VFSError: Error, Equatable, Sendable {
         case .permissionDenied: return "Permission denied"
         case .exists: return "Already exists"
         case .unsupported: return "Not supported on this volume"
+        case .offline: return "Volume is offline"
+        case .timeout: return "No answer from the server"
+        case .authFailed: return "Sign-in was rejected"
+        case .hostKeyChanged: return "The server's identity changed"
         case .unknownVolume(let v): return "Unknown volume \(v)"
         case .io(let code): return "I/O error \(code)"
         }
@@ -75,5 +83,45 @@ public actor VFSRouter {
     public func provider(for path: VFSPath) throws -> any FileProvider {
         guard let p = providers[path.volume] else { throw VFSError.unknownVolume(path.volume) }
         return p
+    }
+}
+
+/// A provider that owns a network session. Local providers have nothing to connect.
+public protocol ConnectableProvider: FileProvider {
+    /// Returns the fingerprint of the server identity that was accepted, when the protocol has one.
+    func connect() async throws -> String?
+    func disconnect() async
+}
+
+public enum Deadline {
+    private final class Once<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<T, Error>?
+
+        init(_ c: CheckedContinuation<T, Error>) { continuation = c }
+
+        func finish(_ result: Result<T, Error>) {
+            lock.lock()
+            let c = continuation
+            continuation = nil
+            lock.unlock()
+            c?.resume(with: result)
+        }
+    }
+
+    /// Returns when the work finishes or the time is up, whichever is first. The loser is cancelled but never awaited:
+    /// a network call that ignores cancellation must not be able to hold the caller, which is what keeps the UI responsive.
+    public static func run<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            let once = Once(continuation)
+            let worker = Task {
+                do { once.finish(.success(try await work())) } catch { once.finish(.failure(error)) }
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                once.finish(.failure(VFSError.timeout))
+                worker.cancel()
+            }
+        }
     }
 }

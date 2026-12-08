@@ -1,7 +1,7 @@
 import Foundation
 
-public struct Entry: Sendable, Hashable {
-    public enum Kind: UInt8, Sendable { case file, directory, other }
+public struct Entry: Sendable, Hashable, Codable {
+    public enum Kind: UInt8, Sendable, Codable { case file, directory, other }
 
     public var name: String
     public var kind: Kind

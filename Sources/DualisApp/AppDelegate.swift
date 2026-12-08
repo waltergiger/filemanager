@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyTheme()
-        main = MainWindowController(service: InProcessService())
+        main = MainWindowController(service: InProcessService(supportDir: SettingsStore.supportDir))
         buildMenu()
         main.window?.center()
         main.showWindow(nil)
@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("New Tab", #selector(newTab), "t"), item("Close Tab", #selector(closeTab), "w"),
             item("Pin or Unpin Tab", #selector(togglePin), "p", [.command, .option]), .separator(),
             item("Open Terminal Here", #selector(terminalHere), "t", [.command, .option]),
+            item("Connect to Server…", #selector(connect), "k"),
         ])
         menu("View", [
             item("Refresh", #selector(refresh), "r"),
@@ -86,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func closeTab() { main.activePane.closeTab() }
     @objc private func togglePin() { main.activePane.togglePin() }
     @objc private func terminalHere() { main.activePane.openTerminal() }
+    @objc private func connect() { main.showConnect() }
     @objc private func refresh() { main.activePane.reload() }
     @objc private func toggleHidden() { SettingsStore.shared.value.showHidden.toggle() }
     @objc private func themeDark() { SettingsStore.shared.value.theme = .dark }
@@ -94,6 +96,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func zoomIn() { SettingsStore.shared.value.listFontSize = min(24, SettingsStore.shared.value.listFontSize + 1) }
     @objc private func zoomOut() { SettingsStore.shared.value.listFontSize = max(9, SettingsStore.shared.value.listFontSize - 1) }
     @objc private func goParent() { main.activePane.goParent() }
-    @objc private func goHome() { main.activePane.navigate(to: FileManager.default.homeDirectoryForCurrentUser.path) }
+    @objc private func goHome() { main.activePane.navigateLocal(FileManager.default.homeDirectoryForCurrentUser.path) }
     @objc private func otherPane() { main.paneWantsSwitch(main.activePane) }
 }
