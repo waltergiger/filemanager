@@ -103,3 +103,6 @@
 - `SidebarView`: `onFile` actions in the menu; `renamed(_:to:)` carries the expanded state over.
 - `AboutWindow.swift` (SwiftUI) and Dualis › About Dualis; `make-app.sh` writes `DualisCommit`, `DualisBuildDate`, `DualisAuthor`.
 - 97 tests pass. Decision D37 (replaces the "no file operations" half of D35).
+
+## 2026-12-08 — Version 0.7.0
+- Tagged `v0.7.0`: sidebar file operations and the About window since 0.6.0.

@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-08_
 
-- **Version:** 0.6.0 (file `VERSION`; tag `v0.6.0`). The build number is the commit count.
+- **Version:** 0.7.0 (file `VERSION`; tag `v0.7.0`). The build number is the commit count.
 - **Phase:** M0–M5 implemented, except Finder exposure (D30); NFS added afterwards (D32). All roadmap milestones are done; what is left are the known gaps and the unchecked items below.
 - **Works (M0):** dual panes, bulk local listing, sorting, marking, type-ahead, tabs with permanent pinning, session restore, dark/light/system themes, font and size settings, configurable global hotkey, terminal-here (F9).
 - **Works (M1):** background Operation Engine: copy (F5), move (F6), Trash (F8), permanent delete (⇧F8), new folder (F7), conflict policies, pause/resume/cancel, transfers strip, Lister (F3), edit (F4).
