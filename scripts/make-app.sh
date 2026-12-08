@@ -4,6 +4,9 @@ set -eu
 cd "$(dirname "$0")/.."
 swift build -c release
 APP=build/Dualis.app
+# The version lives in one file; the build number is the commit count, so it rises by itself.
+VERSION=$(cat VERSION)
+BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
@@ -23,7 +26,7 @@ cp .build/release/dualis-plugin-memory "$APP/Contents/SharedSupport/Plugins/memo
 printf '{"id": "memory", "name": "Memory volume (sample)", "executable": "dualis-plugin-memory", "version": "1.0", "description": "Keeps files in memory until the volume is closed. Shows how a plugin is built."}\n' > "$APP/Contents/SharedSupport/Plugins/memory/plugin.json"
 # App Transport Security is opened up because a file manager connects to servers the user names, including a
 # self-signed NAS and, only when the user ticks "plain HTTP", unencrypted WebDAV. Certificate checks stay in the code.
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -33,8 +36,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Dualis</string>
   <key>CFBundleIconFile</key><string>Dualis</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>

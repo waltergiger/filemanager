@@ -93,3 +93,6 @@
 - Note: in the file table a vertical first movement moves the cursor before the drag starts, so the dragged row is the one under the mouse at that moment (AppKit behaviour).
 - Automation: background `app_drag` does not start a drag session; the check needed full-screen control.
 - 94 tests pass. Decision D36.
+
+## 2026-12-08 — Version 0.6.0
+- `VERSION` file read by `make-app.sh`; build number = commit count. Tagged `v0.6.0` (first tag; 0.1.0 was never bumped before).
