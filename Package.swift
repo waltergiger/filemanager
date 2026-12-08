@@ -6,14 +6,15 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Dualis", targets: ["DualisApp"]),
-        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "PaneCore", "ServiceAPI"]),
+        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "Operations", "PaneCore", "ServiceAPI"]),
     ],
     targets: [
         .target(name: "DualisKit"),
         .target(name: "VFSCore", dependencies: ["DualisKit"]),
         .target(name: "ProviderLocal", dependencies: ["VFSCore"]),
         .target(name: "PaneCore", dependencies: ["DualisKit"]),
-        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal"]),
+        .target(name: "Operations", dependencies: ["VFSCore"]),
+        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "Operations"]),
         .executableTarget(
             name: "DualisApp",
             dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
@@ -21,6 +22,7 @@ let package = Package(
         ),
         .testTarget(name: "DualisKitTests", dependencies: ["DualisKit"]),
         .testTarget(name: "ProviderLocalTests", dependencies: ["ProviderLocal", "VFSCore"]),
+        .testTarget(name: "OperationsTests", dependencies: ["Operations", "ProviderLocal", "VFSCore"]),
         .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
     ]
 )

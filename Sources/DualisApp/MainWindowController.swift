@@ -84,7 +84,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             keyStack.addArrangedSubview(cell)
         }
 
-        let root = NSStackView(views: [row, keys])
+        transfers.onPause = { [weak self] id, paused in
+            Task { paused ? await self?.service.resumeJob(id) : await self?.service.pauseJob(id) }
+        }
+        transfers.onCancel = { [weak self] id, active in
+            Task { active ? await self?.service.cancelJob(id) : await self?.service.dismissJob(id) }
+        }
+        transfers.isHidden = true
+        let root = NSStackView(views: [row, transfers, keys])
         root.orientation = .vertical
         root.spacing = 0
         root.translatesAutoresizingMaskIntoConstraints = false
@@ -97,6 +104,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             root.topAnchor.constraint(equalTo: guide.topAnchor), root.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             root.leadingAnchor.constraint(equalTo: content.leadingAnchor), root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             row.widthAnchor.constraint(equalTo: root.widthAnchor), keys.widthAnchor.constraint(equalTo: root.widthAnchor),
+            transfers.widthAnchor.constraint(equalTo: root.widthAnchor),
             keys.heightAnchor.constraint(equalToConstant: 34),
             keyStack.topAnchor.constraint(equalTo: keys.topAnchor, constant: 1), keyStack.bottomAnchor.constraint(equalTo: keys.bottomAnchor),
             keyStack.leadingAnchor.constraint(equalTo: keys.leadingAnchor), keyStack.trailingAnchor.constraint(equalTo: keys.trailingAnchor),
@@ -112,6 +120,28 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         ])
         renderSidebar()
         setActive(activeIndex)
+        Task { @MainActor [weak self] in
+            guard let updates = await self?.service.jobUpdates() else { return }
+            for await jobs in updates { self?.jobsChanged(jobs) }
+        }
+    }
+
+    let transfers = TransfersView()
+    private var settled = Set<UInt64>()
+
+    private func jobsChanged(_ jobs: [JobSnapshot]) {
+        transfers.render(jobs)
+        for job in jobs where !job.isActive && settled.insert(job.id).inserted {
+            let touched = Set(job.touched.map(\.path))
+            for pane in panes where touched.contains(pane.currentPath) { pane.reload() }
+            // A clean result needs no attention; anything skipped or failed stays visible until dismissed.
+            if job.errors.isEmpty && job.skipped == 0 {
+                let id = job.id
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    Task { await self?.service.dismissJob(id) }
+                }
+            }
+        }
     }
 
     private var places: [LocalPlace] = []
@@ -149,10 +179,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     }
 
     @objc private func fkey(_ sender: NSButton) {
-        if sender.tag == 6 {
+        let actions: [PaneAction] = [.view, .edit, .copy, .move, .newFolder, .delete(permanent: NSEvent.modifierFlags.contains(.shift))]
+        if sender.tag < actions.count {
+            pane(activePane, wants: actions[sender.tag])
+        } else if sender.tag == 6 {
             activePane.openTerminal()
         } else {
-            activePane.flash(sender.tag == 7 ? "Connect to server arrives in milestone M2." : "View, edit, copy, move, new folder and delete arrive in milestone M1.")
+            activePane.flash("Connect to server arrives in milestone M2.")
         }
         focusActive()
     }

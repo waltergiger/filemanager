@@ -10,3 +10,5 @@
 | D6 | 2026-12-08 | Secrets only in Keychain | accepted | Owner's standing security rule |
 | D7 | 2026-12-08 | Single SwiftPM package; app bundle built by `scripts/make-app.sh`, no Xcode project | accepted | Keeps the build scriptable and the module graph explicit |
 | D8 | 2026-12-08 | UI imports only `ServiceAPI`, `PaneCore`, `DualisKit`; error and place types are re-exported through `ServiceAPI` | accepted | Enforces the service boundary at compile time ahead of the XPC split |
+| D9 | 2026-12-08 | Provider I/O is positional and stateless (`read(offset,length)`, `write(offset,data)`), not a stream | accepted | Natural back-pressure, resumable at an offset, maps to SFTP and HTTP range requests |
+| D10 | 2026-12-08 | Conflict policy is chosen up front per job (skip / overwrite / keep both); F8 uses the Trash, ⇧F8 deletes permanently | accepted | No dialogs in the middle of a background job; destructive path needs a deliberate modifier |

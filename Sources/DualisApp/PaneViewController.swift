@@ -3,7 +3,13 @@ import DualisKit
 import PaneCore
 import ServiceAPI
 
+enum PaneAction {
+    case view, edit, copy, move, newFolder
+    case delete(permanent: Bool)
+}
+
 protocol PaneHost: AnyObject {
+    func pane(_ pane: PaneViewController, wants action: PaneAction)
     func paneBecameActive(_ pane: PaneViewController)
     func paneWantsSwitch(_ pane: PaneViewController)
     func paneSessionChanged()
@@ -257,6 +263,19 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         return currentPath
     }
 
+    /// Marked entries if any, otherwise the entry under the cursor, as in Total Commander.
+    var targetNames: [String] {
+        if !marked.isEmpty { return entries.map(\.name).filter(marked.contains) }
+        if let e = cursorEntry, e.name != Self.parentName { return [e.name] }
+        return []
+    }
+
+    func clearMarks() {
+        marked.removeAll()
+        table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<entries.count), columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
+        updateStatus()
+    }
+
     func goParent() {
         let here = VFSPath(path: currentPath)
         guard !here.isRoot else { return }
@@ -319,7 +338,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         case 48: host?.paneWantsSwitch(self)
         case 49: toggleMark()
         case 101: openTerminal()
-        case 99, 118, 96, 97, 98, 100: flash("View, edit, copy, move, new folder and delete arrive in milestone M1.")
+        case 99: host?.pane(self, wants: .view)
+        case 118: host?.pane(self, wants: .edit)
+        case 96: host?.pane(self, wants: .copy)
+        case 97: host?.pane(self, wants: .move)
+        case 98: host?.pane(self, wants: .newFolder)
+        case 100: host?.pane(self, wants: .delete(permanent: event.modifierFlags.contains(.shift)))
         default: return false
         }
         return true

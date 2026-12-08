@@ -12,3 +12,10 @@
 - Local provider uses `getattrlistbulk`; note that `ATTR_CMN_ACCESSMASK` carries file-type bits and must be masked with `0o7777`.
 - AppKit gotcha: a `CGColor` taken from a dynamic `NSColor` is a snapshot; resolve it inside `performAsCurrentDrawingAppearance` or in `updateLayer`.
 - Gitea remote added and pushed.
+
+## 2026-12-08 — M1 implementation
+- Provider protocol gained mkdir, remove, trash, rename, positional read/write and an optional native copy fast path.
+- Read/write are positional and stateless on purpose: back-pressure comes for free and SFTP/HTTP resume maps onto it directly.
+- New `Operations` target with the `OperationEngine` actor; the UI reaches it only through `ServiceAPI`.
+- Local copies use `copyfile` with `COPYFILE_CLONE` (instant on APFS, keeps metadata); cross-volume copies use the chunked path.
+- Linked folders are copied and deleted as links, never descended into.

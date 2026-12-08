@@ -50,6 +50,7 @@ enum BulkLister {
         case ENOENT: return .notFound
         case ENOTDIR: return .notDirectory
         case EACCES, EPERM: return .permissionDenied
+        case EEXIST, ENOTEMPTY: return .exists
         default: return .io(code)
         }
     }
