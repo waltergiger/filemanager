@@ -9,11 +9,51 @@ private final class FlippedView: NSView {
 
 private final class RowView: NSStackView {
     var fill: NSColor? { didSet { if fill != oldValue { needsDisplay = true } } }
+    /// Drawn while a drag hovers over the row and a drop would land in it.
+    var ring = false { didSet { if ring != oldValue { needsDisplay = true } } }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let fill else { return }
-        fill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        if let fill {
+            fill.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        }
+        if ring {
+            Palette.accent.setStroke()
+            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+            path.lineWidth = 2
+            path.stroke()
+        }
+    }
+}
+
+/// A row's button that can also be dragged. NSButton tracks the mouse itself and would never let a drag start, so a
+/// draggable row follows the mouse here: released in place it is a click, moved away it becomes a drag.
+private final class RowButton: NSButton, NSDraggingSource {
+    var dragPath: VFSPath?
+
+    override func mouseDown(with event: NSEvent) {
+        guard let dragPath, let window else { return super.mouseDown(with: event) }
+        let start = event.locationInWindow
+        while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+            if next.type == .leftMouseUp {
+                if bounds.contains(convert(next.locationInWindow, from: nil)) { sendAction(action, to: target) }
+                return
+            }
+            guard hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) > 4 else { continue }
+            let item = NSDraggingItem(pasteboardWriter: DragPayload.item(for: dragPath))
+            let image = NSImage(size: bounds.size)
+            if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
+                cacheDisplay(in: bounds, to: rep)
+                image.addRepresentation(rep)
+            }
+            item.setDraggingFrame(bounds, contents: image)
+            beginDraggingSession(with: [item], event: event, source: self)
+            return
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? [.copy, .move, .generic] : .copy
     }
 }
 
@@ -29,6 +69,7 @@ final class SidebarView: NSView, NSMenuDelegate {
     var onOpen: (VFSPath, Target) -> Void = { _, _ in }
     var onLeave: () -> Void = {}
     var onTerminal: (VFSPath) -> Void = { _ in }
+    var onDrop: (DragPayload, VFSPath, Bool) -> Void = { _, _, _ in }
     var onConnect: () -> Void = {}
     var onRetry: (String) -> Void = { _ in }
     var onRemove: (String) -> Void = { _ in }
@@ -84,6 +125,8 @@ final class SidebarView: NSView, NSMenuDelegate {
     private var cursor: Int?
     private var cursorKey = ""
     private var typed = (text: "", at: Date.distantPast)
+    private var dropKey: String?
+    private var springTimer: Timer?
     private let contextMenu = NSMenu()
     private var menuRow: Row?
     /// Set when the menu is opened from the keyboard, where there is no mouse position to find the row by.
@@ -125,6 +168,7 @@ final class SidebarView: NSView, NSMenuDelegate {
         contextMenu.delegate = self
         contextMenu.autoenablesItems = false
         menu = contextMenu
+        registerForDraggedTypes(DragPayload.accepted)
         render()
     }
 
@@ -302,8 +346,10 @@ final class SidebarView: NSView, NSMenuDelegate {
             line.addArrangedSubview(spacer(14))
         }
 
-        let b = NSButton(title: "", target: self, action: #selector(open(_:)))
+        let b = RowButton(title: "", target: self, action: #selector(open(_:)))
         b.tag = index
+        // Only plain folders travel: dragging Home or a whole volume somewhere is never what a slip should offer.
+        if case .folder = row.item { b.dragPath = row.path }
         b.isBordered = false
         b.imagePosition = .imageLeading
         b.alignment = .left
@@ -412,7 +458,62 @@ final class SidebarView: NSView, NSMenuDelegate {
         let focused = isFocused
         for (i, view) in rowViews.enumerated() {
             view.fill = i == cursor ? (focused ? Palette.cursor : Palette.line) : nil
+            view.ring = dropKey != nil && rows[i].path != nil && rows[i].key == dropKey
         }
+    }
+
+    // MARK: Drop target
+
+    private func row(at windowPoint: NSPoint) -> Int? {
+        let point = stack.convert(windowPoint, from: nil)
+        return rowViews.firstIndex { $0.frame.insetBy(dx: 0, dy: -1).contains(NSPoint(x: $0.frame.midX, y: point.y)) }
+    }
+
+    /// The folder a drop at this point would land in, if that row takes drops at all.
+    private func dropTarget(_ info: NSDraggingInfo) -> (index: Int, path: VFSPath)? {
+        guard let index = row(at: info.draggingLocation), let path = rows[index].path else { return nil }
+        // An offline volume takes nothing: the job could only fail.
+        if case .volume(let status) = rows[index].item, !status.state.isOnline { return nil }
+        let payload = DragPayload(info.draggingPasteboard)
+        guard !payload.isEmpty else { return nil }
+        // Paths from other apps are only known after the drop; those are checked then.
+        if payload.foreignURLs.isEmpty, DropRules.refusal(sources: payload.paths, destination: path) != nil { return nil }
+        return (index, path)
+    }
+
+    private func setDropRow(_ index: Int?) {
+        let key = index.map { rows[$0].key }
+        guard key != dropKey else { return }
+        dropKey = key
+        paintCursor()
+        springTimer?.invalidate()
+        springTimer = nil
+        guard let index, rows[index].canExpand, let path = rows[index].path, !expanded.contains(path) else { return }
+        // Hovering with a drag opens the branch, so a folder deeper down can be reached without letting go.
+        springTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.dropKey == key, let now = self.rows.firstIndex(where: { $0.key == key && $0.path == path }) else { return }
+                self.toggleRow(now)
+            }
+        }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let target = dropTarget(sender)
+        setDropRow(target?.index)
+        return target == nil ? [] : DragPayload.operation(for: sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { setDropRow(nil) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { setDropRow(nil) }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { setDropRow(nil) }
+        guard let target = dropTarget(sender) else { return false }
+        onDrop(DragPayload(sender.draggingPasteboard), target.path, DragPayload.isMove(sender))
+        return true
     }
 
     private var treeRows: [TreeRow] {
@@ -430,7 +531,8 @@ final class SidebarView: NSView, NSMenuDelegate {
     override var acceptsFirstResponder: Bool { true }
 
     override func becomeFirstResponder() -> Bool {
-        if cursor == nil { setCursor(rows.firstIndex { $0.path != nil } ?? rows.firstIndex(where: \.selectable)) }
+        // AppKit hands the focus to the first view that takes it while the window opens; that is not the user asking.
+        if cursor == nil, window?.isVisible == true { setCursor(rows.firstIndex { $0.path != nil } ?? rows.firstIndex(where: \.selectable)) }
         DispatchQueue.main.async { [weak self] in self?.paintCursor() }
         return true
     }
@@ -487,7 +589,7 @@ final class SidebarView: NSView, NSMenuDelegate {
 
     func focusCursor() {
         window?.makeFirstResponder(self)
-        if let cursor { setCursor(cursor, reveal: true) }
+        setCursor(cursor ?? rows.firstIndex { $0.path != nil }, reveal: true)
     }
 
     // MARK: Context menu
@@ -502,8 +604,7 @@ final class SidebarView: NSView, NSMenuDelegate {
 
     private func rowUnderMouse() -> Int? {
         guard let event = NSApp.currentEvent, event.window === window else { return nil }
-        let point = stack.convert(event.locationInWindow, from: nil)
-        return rowViews.firstIndex { $0.frame.insetBy(dx: 0, dy: -1).contains(NSPoint(x: $0.frame.midX, y: point.y)) }
+        return row(at: event.locationInWindow)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

@@ -62,6 +62,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             self.activePane.navigate(to: path)
             self.focusActive()
         }
+        sidebar.onDrop = { [weak self] payload, destination, move in self?.paneDropped(payload, on: destination, move: move) }
         sidebar.onLeave = { [weak self] in self?.focusActive() }
         sidebar.onTerminal = { [weak self] path in
             if path.volume != VFSPath.localVolume {

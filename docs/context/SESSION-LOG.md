@@ -84,3 +84,12 @@
 - `SidebarView`: is a first responder with a cursor that survives redraws (row key + nearest index); one shared `NSMenu` filled in `menuNeedsUpdate` for the row under the mouse or, from the keyboard, the cursor row; rows are full width (`RowView` draws the cursor bar).
 - `onOpen` now carries a target (active pane, other pane, new tab); ⌘-click on a row opens in the other pane. Go › Sidebar (⌥⌘S).
 - 90 tests pass. Decision D35.
+
+## 2026-12-08 — Drag and drop
+- `PaneCore/DropRules.swift`: refusals (onto itself, into itself, already there) and copy-unless-⌘ as pure functions (4 tests).
+- `DragPayload` (app): private pasteboard type with volume + path, plus a file URL for local items; Finder's file-reference URLs are resolved off the main thread.
+- Panes: `NSTableView` drag source (marked rows travel together) and drop target (pane folder or a folder row). Sidebar: `RowButton` tracks the mouse itself so a folder row can be clicked or dragged; `SidebarView` is the drop target with a ring on the row and spring-loaded branches.
+- `confirmTransfer` is now the single entry for F5/F6 and drops; `paneDropped` checks rules, offline volumes and archives first.
+- Note: in the file table a vertical first movement moves the cursor before the drag starts, so the dragged row is the one under the mouse at that moment (AppKit behaviour).
+- Automation: background `app_drag` does not start a drag session; the check needed full-screen control.
+- 94 tests pass. Decision D36.

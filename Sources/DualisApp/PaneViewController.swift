@@ -15,6 +15,7 @@ protocol PaneHost: AnyObject {
     func paneBecameActive(_ pane: PaneViewController)
     func paneWantsSwitch(_ pane: PaneViewController)
     func paneSessionChanged()
+    func paneDropped(_ payload: DragPayload, on destination: VFSPath, move: Bool)
 }
 
 final class FileTableView: NSTableView {
@@ -132,6 +133,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         table.allowsTypeSelect = true
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.target = self
+        table.registerForDraggedTypes(DragPayload.accepted)
+        table.setDraggingSourceOperationMask([.copy, .move, .generic], forLocal: true)
+        // Other apps may take a copy; moving files out of a pane stays a deliberate F6.
+        table.setDraggingSourceOperationMask(.copy, forLocal: false)
         table.doubleAction = #selector(openCursor)
         table.keyHandler = { [weak self] in self?.handleKey($0) ?? false }
         table.onFocus = { [weak self] in
@@ -406,6 +411,47 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             table.scrollRowToVisible(row + 1)
         }
         updateStatus()
+    }
+
+    // MARK: Drag and drop
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard !pale, entries.indices.contains(row), entries[row].name != Self.parentName else { return nil }
+        return DragPayload.item(for: current.appending(entries[row].name))
+    }
+
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        // Dragging a marked row takes all marked rows along; an unmarked row travels alone.
+        guard let row = rowIndexes.first, entries.indices.contains(row), marked.contains(entries[row].name), marked.count > 1 else { return }
+        let here = current
+        session.draggingPasteboard.clearContents()
+        session.draggingPasteboard.writeObjects(entries.map(\.name).filter(marked.contains).map { DragPayload.item(for: here.appending($0)) })
+    }
+
+    private func dropFolder(row: Int, operation: NSTableView.DropOperation) -> VFSPath? {
+        guard !pale, current.archiveFile == nil else { return nil }
+        if operation == .on, entries.indices.contains(row), entries[row].isDirectory, entries[row].name != Self.parentName {
+            return current.appending(entries[row].name)
+        }
+        return current
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        guard let folder = dropFolder(row: row, operation: dropOperation) else { return [] }
+        let payload = DragPayload(info.draggingPasteboard)
+        guard !payload.isEmpty else { return [] }
+        if payload.foreignURLs.isEmpty, DropRules.refusal(sources: payload.paths, destination: folder) != nil { return [] }
+        // Anywhere but on a folder row means "into the folder this pane shows".
+        if folder == current { tableView.setDropRow(-1, dropOperation: .on) }
+        return DragPayload.operation(for: info)
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        guard let folder = row < 0 ? dropFolder(row: -1, operation: .above) : dropFolder(row: row, operation: dropOperation) else { return false }
+        let payload = DragPayload(info.draggingPasteboard)
+        guard !payload.isEmpty else { return false }
+        host?.paneDropped(payload, on: folder, move: DragPayload.isMove(info))
+        return true
     }
 
     // MARK: Table

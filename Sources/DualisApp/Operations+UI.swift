@@ -1,8 +1,53 @@
 import AppKit
 import DualisKit
+import PaneCore
 import ServiceAPI
 
 extension MainWindowController {
+    /// The one place a copy or move is started from: F5/F6 and every drop end here, so each gets the same question
+    /// and the conflict rule is always chosen before the job runs.
+    func confirmTransfer(move: Bool, sources: [VFSPath], destination: VFSPath, started: @escaping () -> Void = {}) {
+        guard let window, !sources.isEmpty else { return }
+        let what = sources.count == 1 ? "“\(sources[0].lastComponent)”" : "\(sources.count) items"
+        let alert = NSAlert()
+        alert.messageText = "\(move ? "Move" : "Copy") \(what)"
+        alert.informativeText = "to \(paneLabel(for: destination))\nRuns in the background; both panes stay usable."
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
+        popup.addItems(withTitles: ["Skip files that already exist", "Overwrite files that already exist", "Keep both (rename the new one)"])
+        alert.accessoryView = popup
+        alert.addButton(withTitle: move ? "Move" : "Copy")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            defer { self?.focusActive() }
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let policy = ConflictPolicy.allCases[popup.indexOfSelectedItem]
+            let request = JobRequest(kind: move ? .move : .copy, sources: sources, destination: destination, conflict: policy)
+            started()
+            Task { await self.service.submit(request) }
+        }
+    }
+
+    /// A drop on a sidebar row or a pane. Nothing is copied before the user has confirmed the sheet.
+    func paneDropped(_ payload: DragPayload, on destination: VFSPath, move: Bool) {
+        Task { @MainActor [weak self] in
+            let sources = await payload.resolved()
+            guard let self else { return }
+            if let refusal = DropRules.refusal(sources: sources, destination: destination) { return self.activePane.flash(refusal.message) }
+            if destination.archiveFile != nil { return self.activePane.flash("Archives are read-only.") }
+            let offline = Set(sources.map(\.volume) + [destination.volume]).contains { id in
+                self.volumes.first { $0.id == id }.map { !$0.state.isOnline } ?? false
+            }
+            // Same rule as F5 on a pale pane: no queue of failures against an unreachable server.
+            if offline { return self.activePane.flash("This volume is offline. It reconnects on its own when the server is reachable.") }
+            // Nothing can be taken out of an archive, so a move from one is a copy.
+            let canMove = move && !sources.contains { $0.archiveFile != nil }
+            self.window?.makeKeyAndOrderFront(nil)
+            self.confirmTransfer(move: canMove, sources: sources, destination: destination) { [weak self] in
+                self?.panes.forEach { $0.clearMarks() }
+            }
+        }
+    }
+
     func pane(_ pane: PaneViewController, wants action: PaneAction) {
         guard let window, let index = panes.firstIndex(of: pane) else { return }
         let other = panes[1 - index]
@@ -47,22 +92,7 @@ extension MainWindowController {
         case .copy, .move:
             guard !sources.isEmpty else { return pane.flash("Nothing selected.") }
             let isMove: Bool = { if case .move = action { return true } else { return false } }()
-            let alert = NSAlert()
-            alert.messageText = "\(isMove ? "Move" : "Copy") \(what)"
-            alert.informativeText = "to \(paneLabel(for: other.current))\nRuns in the background; both panes stay usable."
-            let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
-            popup.addItems(withTitles: ["Skip files that already exist", "Overwrite files that already exist", "Keep both (rename the new one)"])
-            alert.accessoryView = popup
-            alert.addButton(withTitle: isMove ? "Move" : "Copy")
-            alert.addButton(withTitle: "Cancel")
-            alert.beginSheetModal(for: window) { [weak self] response in
-                defer { self?.focusActive() }
-                guard response == .alertFirstButtonReturn, let self else { return }
-                let policy = ConflictPolicy.allCases[popup.indexOfSelectedItem]
-                let request = JobRequest(kind: isMove ? .move : .copy, sources: sources, destination: other.current, conflict: policy)
-                pane.clearMarks()
-                Task { await self.service.submit(request) }
-            }
+            confirmTransfer(move: isMove, sources: sources, destination: other.current) { pane.clearMarks() }
 
         case .delete(let wantsPermanent):
             // Remote volumes have no Trash, so deleting there is always permanent and says so.
