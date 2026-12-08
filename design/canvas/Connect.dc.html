@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connect to server sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+button{font:inherit;cursor:pointer}
+input{font:inherit}
+</style>
+</helmet>
+<div style="width: 920px; height: 900px; box-sizing: border-box; padding: 40px 60px; background: #08090b; color: #d7dce2; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; align-items: center; justify-content: center">
+<div role="dialog" aria-label="Connect to server" style="width: 800px; box-sizing: border-box; background: #16191d; border: 1px solid #2f353c; border-radius: 12px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); display: flex; flex-direction: column">
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid #262b31">
+<h1 style="margin: 0; font-size: 16px; font-weight: 600; color: #f0f3f6">Connect to server</h1>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 3px 7px; border-radius: 5px; border: 1px solid #2b3138; color: #9aa3ae">⌘K</span>
+<span style="flex: 1"></span>
+<span style="font-size: 12px; color: #8b939e">Paste a URL to fill everything at once</span>
+</div>
+
+<div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 8px; background: #0d0f12; border: 1px solid #3d7fd6; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<label for="url" style="color: #6cb0ff">URL</label>
+<input id="url" type="text" value="sftp://walter@media-server.lan:22/srv/media" style="flex: 1; border: 0; background: transparent; color: #f0f3f6; outline: none">
+</div>
+
+<div>
+<div style="font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8b939e; margin-bottom: 8px">Protocol</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{ protocols }}" as="p" hint-placeholder-count="12">
+<button style="height: 52px; border-radius: 8px; border: 1px solid {{ p.border }}; background: {{ p.bg }}; color: {{ p.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700">{{ p.name }}</span>
+<span style="font-size: 10.5px; color: {{ p.sub }}">{{ p.hint }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div style="grid-column: span 3; display: flex; flex-direction: column; gap: 5px">
+<label for="host" style="font-size: 11.5px; color: #9aa3ae">Host</label>
+<input id="host" type="text" value="media-server.lan" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px">
+<label for="port" style="font-size: 11.5px; color: #9aa3ae">Port</label>
+<input id="port" type="text" value="22" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+<div style="grid-column: span 2; display: flex; flex-direction: column; gap: 5px">
+<label for="user" style="font-size: 11.5px; color: #9aa3ae">User</label>
+<input id="user" type="text" value="walter" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+<div style="grid-column: span 2; display: flex; flex-direction: column; gap: 5px">
+<label for="auth" style="font-size: 11.5px; color: #9aa3ae">Authentication</label>
+<input id="auth" type="text" value="SSH key  ~/.ssh/id_ed25519  ·  agent" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+<div style="grid-column: span 2; display: flex; flex-direction: column; gap: 5px">
+<label for="rpath" style="font-size: 11.5px; color: #9aa3ae">Remote path</label>
+<input id="rpath" type="text" value="/srv/media" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+<div style="grid-column: span 2; display: flex; flex-direction: column; gap: 5px">
+<label for="label" style="font-size: 11.5px; color: #9aa3ae">Volume name in sidebar</label>
+<input id="label" type="text" value="media-server" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #2f353c; background: #0d0f12; color: #f0f3f6">
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; padding: 14px 16px; border-radius: 8px; background: #121418; border: 1px solid #262b31">
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked style="margin-top: 2px; accent-color: #4c9aff"><span><strong style="color: #f0f3f6; font-weight: 600">Keep permanently</strong><br><span style="font-size: 11.5px; color: #9aa3ae">Stays in the sidebar across restarts and reboots</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked style="margin-top: 2px; accent-color: #4c9aff"><span><strong style="color: #f0f3f6; font-weight: 600">Reconnect on launch</strong><br><span style="font-size: 11.5px; color: #9aa3ae">Lazy, in the background, never blocks the window</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked style="margin-top: 2px; accent-color: #4c9aff"><span><strong style="color: #f0f3f6; font-weight: 600">Fail silently when unreachable</strong><br><span style="font-size: 11.5px; color: #9aa3ae">Shown pale in the sidebar, no error dialogs</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked style="margin-top: 2px; accent-color: #4c9aff"><span><strong style="color: #f0f3f6; font-weight: 600">Store secret in macOS Keychain</strong><br><span style="font-size: 11.5px; color: #9aa3ae">Never written to the config file</span></span></label>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; background: #12261a; border: 1px solid #23492f; font-size: 12.5px; color: #7ee787">
+<span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #3fb950"></span>
+<span>Reachable · host key ED25519 verified · 14 ms · SFTP v3</span>
+</div>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid #262b31">
+<button style="height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #2f353c; background: #1c2025; color: #c3cad3">Test connection</button>
+<button style="height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #2f353c; background: #1c2025; color: #c3cad3">Advanced…</button>
+<span style="flex: 1"></span>
+<button style="height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid #2f353c; background: transparent; color: #c3cad3">Cancel  esc</button>
+<button style="height: 32px; padding: 0 18px; border-radius: 6px; border: 1px solid #3d7fd6; background: #1f4f8f; color: #ffffff; font-weight: 600">Connect  ↩</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":920,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const list = [['SMB', 'Windows / NAS'], ['SFTP', 'SSH file transfer', 1], ['SCP', 'SSH + shell'], ['FTP', 'plain'], ['FTPS', 'FTP over TLS'], ['WebDAV', 'HTTP / HTTPS'],
+['NFS', 'Unix exports'], ['AFP', 'legacy Apple'], ['S3', 'object storage'], ['Cloud', 'Drive, Dropbox…'], ['rclone', '70+ backends'], ['Plugin', 'custom VFS']];
+const protocols = list.map(([name, hint, on]) => ({ name, hint, bg: on ? '#1d3a66' : '#1c2025', border: on ? '#4c9aff' : '#2b3138', fg: on ? '#ffffff' : '#d7dce2', sub: on ? '#c9d9f0' : '#9aa3ae' }));
+return { protocols };
+}
+}
+</script>
+</body>
+</html>

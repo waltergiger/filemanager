@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feature scope and key map</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+</style>
+</helmet>
+<div style="width: 920px; height: 820px; box-sizing: border-box; padding: 28px; background: #0d0f12; color: #d7dce2; font-family: Inter, system-ui, sans-serif; font-size: 12.5px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #f0f3f6">Feature scope</h1>
+<span style="color: #9aa3ae">Total Commander parity, mapped to macOS keys</span>
+<span style="flex: 1"></span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #ffa657">● new vs. Total Commander</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="6">
+<section style="background: #121418; border: 1px solid #262b31; border-radius: 10px; padding: 12px 16px 10px">
+<h2 style="margin: 0 0 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #6cb0ff">{{ g.title }}</h2>
+<sc-for list="{{ g.items }}" as="i" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; gap: 8px; height: 26px; border-top: 1px solid #1c2025">
+<span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; flex: none; background: {{ i.dot }}"></span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d7dce2">{{ i.label }}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9aa3ae; white-space: nowrap">{{ i.key }}</span>
+</div>
+</sc-for>
+</section>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":920,"height":820}}'>
+class Component extends DCLogic {
+renderVals() {
+const G = (title, items) => ({ title, items: items.map(([label, key, isNew]) => ({ label, key, dot: isNew ? '#ffa657' : '#3a424b' })) });
+const groups = [
+G('Panels and navigation', [['Dual panes, tabs per pane, locked tabs', '⌘T  ⇥'], ['Directory hotlist and history', '⌘D  ⌥↓'], ['Brief, full, thumbnail, custom columns', '⌘1–4'],
+['Tree, branch view (flatten subfolders)', '⌘B'], ['Quick View pane, Lister viewer', '⌘Q  F3'], ['Global summon hotkey, instant window', '⌥Space', 1]]),
+G('File operations', [['Copy, move, new folder, delete', 'F5 F6 F7 F8'], ['Background queue, pause, resume, limit', 'F2'], ['Overwrite dialog with preview and compare', ''],
+['Rename in place, edit, attributes, dates', '⇧F6  F4'], ['Split, combine, checksums (SHA, MD5)', ''], ['Trash by default, undo last operation', '⌘Z', 1]]),
+G('Selection and search', [['Mark with Space or Insert, invert, by pattern', '␣  +  −  ∗'], ['Type-ahead quick search and quick filter', '⌘S'], ['Find files: name, size, date, content, regex', '⌥F7'],
+['Search inside archives, duplicate finder', ''], ['Restore previous selection', '⌘/'], ['Spotlight index as optional fast path', '', 1]]),
+G('Tools', [['Multi-rename with rules, counters, regex', '⌘M'], ['Synchronize directories, also remote', '⌘Y'], ['Compare by content with inline editor', '⌘='],
+['Command line, button bar, user commands', '⌘↩'], ['Archives as folders: zip, 7z, tar, rar, dmg', '⌥F5  ⌥F9'], ['Command palette for every action', '⇧⌘P', 1]]),
+G('Connections', [['SMB, SFTP, SCP, FTP, FTPS, WebDAV, NFS, AFP', '⌘K'], ['S3 and cloud drives, rclone backends', '⌘K'], ['Permanent volumes, restored at launch', '', 1],
+['Pale offline state, silent reconnect', '', 1], ['Keychain secrets, SSH agent and keys', '', 1], ['Server-to-server copy, resume, parallel streams', '']]),
+G('Platform and extensibility', [['Native Swift and AppKit, virtualized lists', '', 1], ['Async listing: 1M entries without a stall', '', 1], ['File-system plugins (VFS provider API)', ''],
+['Viewer, packer and column plugins', ''], ['Core engine exposed as local service and CLI', '', 1], ['Quick Look, Finder tags, Services, Shortcuts', '', 1]])];
+return { groups };
+}
+}
+</script>
+</body>
+</html>

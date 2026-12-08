@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dualis settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+button{font:inherit;cursor:pointer}
+input{accent-color:#4c9aff}
+.row{display:flex;align-items:center;gap:12px;min-height:34px;border-top:1px solid #1c2025}
+.row>span:first-child{flex:1;color:#d7dce2}
+.val{font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:4px 9px;border-radius:5px;border:1px solid #2f353c;background:#0d0f12;color:#f0f3f6;white-space:nowrap}
+.sec{background:#121418;border:1px solid #262b31;border-radius:10px;padding:10px 16px 6px}
+.sec h2{margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6cb0ff}
+.hint{font-size:11.5px;color:#9aa3ae}
+</style>
+</helmet>
+<div style="width: 920px; height: 900px; box-sizing: border-box; display: flex; background: #0d0f12; color: #d7dce2; font-family: Inter, system-ui, sans-serif; font-size: 12.5px">
+<nav aria-label="Settings sections" style="width: 190px; flex: none; box-sizing: border-box; padding: 24px 10px; background: #121418; border-right: 1px solid #262b31; display: flex; flex-direction: column; gap: 2px">
+<div style="padding: 0 10px 12px; font-size: 16px; font-weight: 600; color: #f0f3f6">Settings</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: #1d3a66; color: #ffffff">General</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Appearance</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Panels and tabs</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Operations</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Terminal</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Connections</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Shortcuts</div>
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px">Plugins</div>
+</nav>
+<div style="flex: 1; min-width: 0; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px">
+
+<section class="sec">
+<h2>Global hotkey</h2>
+<div class="row"><span>Bring Dualis to the front</span><span class="val" style="border-color: #4c9aff">⌥ Space</span><button style="height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid #2f353c; background: #1c2025; color: #c3cad3">Record…</button></div>
+<div class="row"><span>Same hotkey hides the window again</span><input type="checkbox" checked aria-label="Same hotkey hides the window again"></div>
+<div class="row"><span>Launch at login and stay in the menu bar<br><span class="hint">Keeps the window warm so it appears instantly</span></span><input type="checkbox" checked aria-label="Launch at login and stay in the menu bar"></div>
+</section>
+
+<section class="sec">
+<h2>Appearance</h2>
+<div class="row"><span>Theme</span>
+<div style="display: flex; border: 1px solid #2f353c; border-radius: 6px; overflow: hidden">
+<button style="height: 26px; padding: 0 12px; border: 0; background: #1f4f8f; color: #ffffff; font-weight: 600">Dark</button>
+<button style="height: 26px; padding: 0 12px; border: 0; border-left: 1px solid #2f353c; background: #1c2025; color: #c3cad3">Light</button>
+<button style="height: 26px; padding: 0 12px; border: 0; border-left: 1px solid #2f353c; background: #1c2025; color: #c3cad3">Match system</button>
+</div></div>
+<div class="row"><span>Interface font</span><span class="val">SF Pro</span><span class="val">13 pt</span></div>
+<div class="row"><span>File list font</span><span class="val">JetBrains Mono</span><span class="val">12 pt</span></div>
+<div class="row"><span>Row density<br><span class="hint">Zoom the file list live with ⌘+ and ⌘−</span></span><span class="val">Compact · 24 px</span></div>
+</section>
+
+<section class="sec">
+<h2>Tabs</h2>
+<div class="row"><span>Pinned tabs stay permanently<br><span class="hint">Restored on every launch, per pane, in the same order</span></span><input type="checkbox" checked aria-label="Pinned tabs stay permanently"></div>
+<div class="row"><span>⌘W never closes a pinned tab</span><input type="checkbox" checked aria-label="Command W never closes a pinned tab"></div>
+<div class="row"><span>Lock a pinned tab to its folder (navigation opens a new tab)</span><input type="checkbox" aria-label="Lock a pinned tab to its folder"></div>
+</section>
+
+<section class="sec">
+<h2>Background operations</h2>
+<div class="row"><span>Run copy, move and download in the background<br><span class="hint">The panes stay usable; progress shows in the toolbar</span></span><input type="checkbox" checked aria-label="Run copy, move and download in the background"></div>
+<div class="row"><span>Keep transfers running when the window is closed</span><input type="checkbox" checked aria-label="Keep transfers running when the window is closed"></div>
+<div class="row"><span>Parallel transfers</span><span class="val">3</span><span style="flex: none; color: #d7dce2">Notify when finished</span><input type="checkbox" checked aria-label="Notify when finished"></div>
+</section>
+
+<section class="sec">
+<h2>Terminal</h2>
+<div class="row"><span>Terminal app</span><span class="val">Ghostty</span><span class="hint">Terminal · iTerm2 · Warp · custom command</span></div>
+<div class="row"><span>F9 opens in the selected folder, else the pane's folder</span><input type="checkbox" checked aria-label="F9 opens in the selected folder"></div>
+<div class="row"><span>On SSH volumes, open an SSH session in that remote folder</span><input type="checkbox" checked aria-label="On SSH volumes, open an SSH session in that remote folder"></div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":920,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

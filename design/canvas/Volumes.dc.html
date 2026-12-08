@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Permanent volumes and transfers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1440px; height: 820px; box-sizing: border-box; padding: 28px; background: #0d0f12; color: #d7dce2; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px">
+
+<section style="display: flex; flex-direction: column; background: #121418; border: 1px solid #262b31; border-radius: 10px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid #262b31">
+<h1 style="margin: 0; font-size: 15px; font-weight: 600; color: #f0f3f6">Volumes</h1>
+<span style="font-size: 12px; color: #9aa3ae">Permanent mappings · restored on every launch</span>
+<span style="flex: 1"></span>
+<button style="height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid #3d7fd6; background: #1f4f8f; color: #ffffff; font-weight: 600; font-size: 12px">+ Connect  ⌘K</button>
+</div>
+<div style="display: grid; grid-template-columns: 190px 70px minmax(0, 1fr) 150px 90px; padding: 8px 18px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: #8b939e; background: #16191d; border-bottom: 1px solid #262b31">
+<span>Volume</span><span>Type</span><span>Address</span><span>State</span><span style="text-align: right">Latency</span>
+</div>
+<sc-for list="{{ vols }}" as="v" hint-placeholder-count="10">
+<div style="display: grid; grid-template-columns: 190px 70px minmax(0, 1fr) 150px 90px; align-items: center; height: 40px; padding: 0 18px; border-bottom: 1px solid #1c2025; color: {{ v.fg }}">
+<span style="display: flex; align-items: center; gap: 10px; font-weight: 500; font-style: {{ v.fontStyle }}">
+<span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; background: {{ v.dot }}; border: 1.5px solid {{ v.ring }}"></span>{{ v.name }}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px">{{ v.type }}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ v.addr }}</span>
+<span style="font-size: 12px; color: {{ v.stateFg }}">{{ v.state }}</span>
+<span style="text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11.5px">{{ v.ms }}</span>
+</div>
+</sc-for>
+<div style="flex: 1"></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px 18px; border-top: 1px solid #262b31; background: #16191d; font-size: 12px; line-height: 1.5; color: #9aa3ae">
+<div><strong style="display: block; color: #f0f3f6; font-weight: 600">No error dialogs</strong>An unreachable volume turns pale and stays in place. Nothing pops up, nothing blocks.</div>
+<div><strong style="display: block; color: #f0f3f6; font-weight: 600">Quiet reconnect</strong>Probes with back-off and on network change (Wi-Fi, VPN up). Colour returns by itself.</div>
+<div><strong style="display: block; color: #f0f3f6; font-weight: 600">Cached listing</strong>Entering an offline volume shows the last known listing, read-only and greyed.</div>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: 24px; min-width: 0">
+<section style="display: flex; flex-direction: column; background: #121418; border: 1px solid #262b31; border-radius: 10px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid #262b31">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600; color: #f0f3f6">Background transfers</h2>
+<span style="flex: 1"></span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #9aa3ae">48 MB/s · 3 queued</span>
+</div>
+<sc-for list="{{ jobs }}" as="j" hint-placeholder-count="4">
+<div style="padding: 12px 18px; border-bottom: 1px solid #1c2025; display: flex; flex-direction: column; gap: 7px">
+<div style="display: flex; gap: 10px; align-items: baseline">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; color: #6cb0ff">{{ j.op }}</span>
+<span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #e6edf3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ j.what }}</span>
+<span style="font-size: 11.5px; color: #9aa3ae; white-space: nowrap">{{ j.info }}</span>
+</div>
+<div style="height: 5px; border-radius: 3px; background: #262b31; overflow: hidden"><div style="height: 100%; width: {{ j.pct }}; background: {{ j.bar }}"></div></div>
+<div style="font-size: 11.5px; color: #9aa3ae">{{ j.route }}</div>
+</div>
+</sc-for>
+<div style="display: flex; gap: 8px; padding: 12px 18px">
+<button style="height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid #2f353c; background: #1c2025; color: #c3cad3; font-size: 12px">Pause all</button>
+<button style="height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid #2f353c; background: #1c2025; color: #c3cad3; font-size: 12px">Speed limit…</button>
+<span style="flex: 1"></span>
+<span style="align-self: center; font-size: 11.5px; color: #9aa3ae">F2 in copy dialog queues instead of starting</span>
+</div>
+</section>
+
+<section style="flex: 1; display: flex; flex-direction: column; background: #121418; border: 1px solid #262b31; border-radius: 10px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-bottom: 1px solid #262b31">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; padding: 3px 7px; border-radius: 4px; background: #22262b; color: #9aa3ae">SMB</span>
+<span style="flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9aa3ae; font-style: italic">//office-share/projects</span>
+<span style="font-size: 11.5px; color: #9aa3ae">offline · cached 2 days ago · retry in 40 s</span>
+</div>
+<div style="flex: 1; padding: 6px 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #7d8590">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; height: 24px; align-items: center; padding: 0 12px"><span>..</span><span style="text-align: right">&lt;DIR&gt;</span><span></span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; height: 24px; align-items: center; padding: 0 12px"><span>2026-Budget</span><span style="text-align: right">&lt;DIR&gt;</span><span style="padding-left: 18px">2026-12-04 17:20</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; height: 24px; align-items: center; padding: 0 12px"><span>Contracts</span><span style="text-align: right">&lt;DIR&gt;</span><span style="padding-left: 18px">2026-11-28 09:05</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; height: 24px; align-items: center; padding: 0 12px"><span>roadmap.xlsx</span><span style="text-align: right">184 K</span><span style="padding-left: 18px">2026-12-05 11:42</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; height: 24px; align-items: center; padding: 0 12px"><span>steering-deck.pptx</span><span style="text-align: right">6.3 M</span><span style="padding-left: 18px">2026-12-03 15:10</span></div>
+</div>
+<div style="padding: 10px 12px; border-top: 1px solid #262b31; background: #16191d; font-size: 11.5px; color: #9aa3ae">Offline panel: the whole pane goes pale, no modal. The other pane keeps working at full speed.</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+renderVals() {
+const mk = ([name, type, addr, st, ms]) => {
+const off = st === 'off', conn = st === 'conn', auth = st === 'auth';
+return { name, type, addr, ms: off || auth ? '—' : ms,
+state: off ? 'Unreachable · pale' : conn ? 'Connecting…' : auth ? 'Needs sign-in' : 'Online',
+fg: off ? '#7d8590' : '#d7dce2', fontStyle: off ? 'italic' : 'normal',
+dot: off ? 'transparent' : conn ? '#58a6ff' : auth ? '#ffa657' : '#3fb950',
+ring: off ? '#7d8590' : conn ? '#58a6ff' : auth ? '#ffa657' : '#3fb950',
+stateFg: off ? '#7d8590' : conn ? '#79b8ff' : auth ? '#ffa657' : '#7ee787' };
+};
+const vols = [['nas-home / media', 'smb', 'smb://nas-home.lan/media', 'on', '2 ms'], ['media-server', 'sftp', 'sftp://walter@media-server.lan:22/srv/media', 'on', '14 ms'],
+['office-share', 'smb', 'smb://fs01.corp.example/projects', 'off', ''], ['web01 / var/www', 'scp', 'scp://deploy@web01.example.net/srv/www', 'on', '31 ms'],
+['archive.lan / dav', 'webdav', 'https://archive.lan/remote.php/dav', 'off', ''], ['ftp.mirror.ch', 'ftps', 'ftps://ftp.mirror.ch:990/pub', 'conn', '…'],
+['build-box', 'nfs', 'nfs://build-box.lan/export/ci', 'on', '1 ms'], ['backups-eu', 's3', 's3://backups-eu/mac-mini', 'on', '48 ms'],
+['Dropbox', 'cloud', 'dropbox://personal', 'auth', ''], ['iCloud Drive', 'icloud', '~/Library/Mobile Documents', 'on', 'local']].map(mk);
+const jobs = [
+{ op: 'COPY', what: 'site-2026-12-08.tar.gz', info: '1.2 of 1.9 G · 0:15 left', pct: '62%', bar: '#4c9aff', route: 'web01:/srv/www  →  ~/Backups/web01' },
+{ op: 'MOVE', what: '214 files · Photos/2026-11', info: '88 of 214 · 1:40 left', pct: '41%', bar: '#4c9aff', route: 'Samsung T7  →  nas-home:/media/photos' },
+{ op: 'PACK', what: 'screens.zip', info: 'done · verified', pct: '100%', bar: '#3fb950', route: '~/Projects/dualis/screens  →  zip, deflate 6' },
+{ op: 'COPY', what: 'benchmark-1M-files.csv', info: 'paused · target offline', pct: '18%', bar: '#7d8590', route: '~/Projects/dualis  →  office-share:/projects (resumes automatically)' }];
+return { vols, jobs };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dualis main window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+.t-dark{--bg0:#0d0f12;--bg1:#121418;--bg2:#16191d;--bg3:#1c2025;--line:#262b31;--line2:#2b3138;--line3:#3a424b;--fg0:#f0f3f6;--fg1:#d7dce2;--fg2:#c3cad3;--dim:#8b939e;--off:#7d8590;--accent:#4c9aff;--link:#6cb0ff;--cursor:#1d3a66;--mark:#ffa657;--pri:#1f4f8f;--pri-line:#3d7fd6;--ok:#3fb950;--okbg:#1d3b2a;--okfg:#7ee787;--folder:#3f78c4}
+.t-light{--bg0:#ffffff;--bg1:#fbfcfd;--bg2:#eef1f4;--bg3:#ffffff;--line:#d5dae0;--line2:#c9cfd6;--line3:#aab2bb;--fg0:#0f1419;--fg1:#24292f;--fg2:#39424c;--dim:#4b545e;--off:#6e7781;--accent:#0969da;--link:#0a58c2;--cursor:#d6e6fb;--mark:#b3470a;--pri:#0969da;--pri-line:#0757b5;--ok:#1a7f37;--okbg:#dafbe1;--okfg:#116329;--folder:#79b8ff}
+</style>
+</helmet>
+<div class="{{ themeClass }}" style="width: 100%; min-width: 1100px; height: 900px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg0); color: var(--fg1); font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden">
+
+<header style="display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 14px; background: var(--bg2); border-bottom: 1px solid var(--line); flex: none">
+<div aria-hidden="true" style="display: flex; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #ff5f57"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #febc2e"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #28c840"></span>
+</div>
+<strong style="font-size: 13px; letter-spacing: 0.02em; color: var(--fg0)">Dualis</strong>
+<div style="display: flex; gap: 4px; margin-left: 10px">
+<button style="height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--pri-line); background: var(--pri); color: #ffffff; font-weight: 600; font-size: 12px">Connect  ⌘K</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Find  ⌥F7</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Multi-Rename  ⌘M</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Sync Dirs</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Compare</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Pack  ⌥F5</button>
+<button style="height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 12px">Quick View  ⌘Q</button>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 6px; background: var(--bg3); border: 1px solid var(--line2); font-size: 12px; color: var(--fg2)">
+<span style="width: 70px; height: 4px; border-radius: 2px; background: var(--line2); overflow: hidden; display: block"><span style="display: block; width: 62%; height: 100%; background: var(--accent)"></span></span>
+<span>2 transfers · 48 MB/s</span>
+</div>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 8px; border-radius: 5px; border: 1px solid var(--line2); color: var(--dim)">⌥Space summons</span>
+</header>
+
+<div style="display: flex; flex: 1; min-height: 0">
+
+<nav aria-label="Volumes" style="width: 224px; flex: none; display: flex; flex-direction: column; background: var(--bg1); border-right: 1px solid var(--line)">
+<div style="flex: 1; padding: 8px 8px 0; overflow: hidden">
+<sc-for list="{{ volumes }}" as="v" hint-placeholder-count="14">
+<sc-if value="{{ v.isHeader }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 8px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim)">{{ v.name }}</div>
+</sc-if>
+<sc-if value="{{ v.isVolume }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 9px; height: 27px; padding: 0 8px; border-radius: 5px; background: {{ v.bg }}; color: {{ v.fg }}">
+<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; flex: none; background: {{ v.dot }}; border: 1.5px solid {{ v.ring }}"></span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: {{ v.fontStyle }}">{{ v.name }}</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: {{ v.tagFg }}">{{ v.tag }}</span>
+</div>
+</sc-if>
+</sc-for>
+</div>
+<div style="padding: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 11px; line-height: 1.45; color: var(--dim)">2 volumes unreachable. Retrying quietly in the background.</div>
+<button style="height: 30px; border-radius: 6px; border: 1px dashed var(--line3); background: transparent; color: var(--fg2); font-size: 12px">+ Connect to server  ⌘K</button>
+</div>
+</nav>
+
+<sc-for list="{{ panels }}" as="p" hint-placeholder-count="2">
+<section aria-label="{{ p.label }}" style="flex: 1; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--bg1)">
+<div style="display: flex; align-items: flex-end; gap: 2px; height: 32px; padding: 0 6px; background: var(--bg2); border-bottom: 1px solid var(--line); flex: none">
+<sc-for list="{{ p.tabs }}" as="t" hint-placeholder-count="3">
+<div style="height: 26px; padding: 0 12px; display: flex; align-items: center; border-radius: 6px 6px 0 0; font-size: 12px; background: {{ t.bg }}; color: {{ t.fg }}; border-top: 2px solid {{ t.top }}; gap: 6px; white-space: nowrap">
+<sc-if value="{{ t.pinned }}" hint-placeholder-val="{{ false }}">
+<svg role="img" aria-label="Pinned tab" width="11" height="11" viewBox="0 0 16 16" style="flex: none; fill: var(--accent)"><path d="M10 1l5 5-2.2.8-2.6 2.6.3 3.6-1.5 1.5-3.2-3.2L2 15l-1-1 3.7-3.8L1.5 7 3 5.5l3.6.3L9.2 3.2z"/></svg>
+</sc-if>
+<span>{{ t.name }}</span></div>
+</sc-for>
+<button aria-label="New tab" style="height: 24px; width: 26px; margin-bottom: 1px; border: 0; background: transparent; color: var(--dim); font-size: 15px">+</button>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-bottom: 1px solid var(--line); flex: none">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; padding: 3px 7px; border-radius: 4px; background: {{ p.chipBg }}; color: {{ p.chipFg }}">{{ p.chip }}</span>
+<span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--fg0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ p.path }}</span>
+<span style="font-size: 11px; color: var(--dim); white-space: nowrap">{{ p.free }}</span>
+<button aria-label="Directory hotlist" style="height: 22px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 11px">Hotlist ⌘D</button>
+<button aria-label="History" style="height: 22px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg2); font-size: 11px">History</button>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 44px 72px 138px 84px; height: 24px; align-items: center; padding: 0 10px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); background: var(--bg2); border-bottom: 1px solid var(--line); flex: none">
+<span>Name ↑</span><span>Ext</span><span style="text-align: right">Size</span><span style="padding-left: 16px">Modified</span><span>Attr</span>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding-top: 2px">
+<sc-for list="{{ p.rows }}" as="r" hint-placeholder-count="20">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 44px 72px 138px 84px; height: 24px; align-items: center; padding: 0 10px; background: {{ r.bg }}; box-shadow: inset 0 0 0 1px {{ r.ring }}; color: {{ r.fg }}">
+<span style="display: flex; align-items: center; gap: 8px; min-width: 0">
+<sc-if value="{{ r.isDir }}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M1.5 4a1 1 0 0 1 1-1h3.4l1.5 1.6h6.1a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" stroke-width="1" style="fill: var(--folder); stroke: var(--link)"/></svg>
+</sc-if>
+<sc-if value="{{ r.isFile }}" hint-placeholder-val="{{ true }}">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex: none"><path d="M3.5 1.5h6l3 3v10h-9z M9.5 1.5v3h3" fill="none" style="stroke: var(--off)" stroke-width="1.2"/></svg>
+</sc-if>
+<span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: {{ r.weight }}">{{ r.name }}</span>
+</span>
+<span style="color: {{ r.dim }}">{{ r.ext }}</span>
+<span style="text-align: right; color: {{ r.dim }}">{{ r.size }}</span>
+<span style="padding-left: 16px; color: {{ r.dim }}">{{ r.date }}</span>
+<span style="color: {{ r.dim }}">{{ r.attr }}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 26px; padding: 0 10px; font-size: 11.5px; color: var(--dim); background: var(--bg2); border-top: 1px solid var(--line); flex: none">
+<span style="color: {{ p.selFg }}">{{ p.status }}</span>
+<span style="flex: 1"></span>
+<span>{{ p.filter }}</span>
+</div>
+</section>
+</sc-for>
+</div>
+
+<div style="display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px; background: var(--bg1); border-top: 1px solid var(--line); font-family: 'JetBrains Mono', monospace; font-size: 12px; flex: none">
+<label for="cmd" style="color: var(--link); white-space: nowrap">~/Projects/dualis ❯</label>
+<input id="cmd" type="text" value="git status" style="flex: 1; height: 24px; border: 1px solid var(--line2); border-radius: 4px; background: var(--bg0); color: var(--fg0); font: inherit; padding: 0 8px; outline: none">
+<span style="color: var(--dim); font-size: 11px">⌘↩ runs in Terminal</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; height: 38px; background: var(--line); border-top: 1px solid var(--line); flex: none">
+<sc-for list="{{ fkeys }}" as="k" hint-placeholder-count="8">
+<button style="border: 0; background: var(--bg2); color: var(--fg1); font-size: 12.5px; display: flex; align-items: center; justify-content: center; gap: 8px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; color: var(--link)">{{ k.key }}</span><span>{{ k.label }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const H = (name) => ({ isHeader: true, isVolume: false, name });
+const V = (name, tag, state) => {
+const off = state === 'off', act = state === 'active';
+return { isHeader: false, isVolume: true, name, tag: off ? 'offline' : tag,
+bg: act ? 'var(--cursor)' : 'transparent', fg: off ? 'var(--off)' : act ? 'var(--fg0)' : 'var(--fg1)',
+dot: off ? 'transparent' : 'var(--ok)', ring: off ? 'var(--off)' : 'var(--ok)',
+tagFg: off ? 'var(--off)' : 'var(--dim)', fontStyle: off ? 'italic' : 'normal' };
+};
+const volumes = [H('Local'), V('Macintosh HD', 'apfs'), V('Home', '~', 'active'), V('Downloads', '~'), V('Samsung T7', 'exfat'),
+H('Network · permanent'), V('nas-home / media', 'smb'), V('media-server', 'sftp'), V('office-share', 'smb', 'off'), V('web01 / var/www', 'scp'),
+V('archive.lan / dav', 'webdav', 'off'), V('ftp.mirror.ch', 'ftps'), V('build-box', 'nfs'),
+H('Cloud'), V('iCloud Drive', 'icloud'), V('backups-eu', 's3'), V('Dropbox', 'cloud')];
+const rows = (list, active) => list.map(([name, ext, size, date, attr, f]) => {
+f = f || '';
+const dir = f.includes('d'), marked = f.includes('m'), cur = active && f.includes('c');
+return { name, ext, size, date, attr, isDir: dir, isFile: !dir, weight: dir ? 600 : 400,
+bg: cur ? 'var(--cursor)' : 'transparent', ring: cur ? 'var(--accent)' : 'transparent',
+fg: marked ? 'var(--mark)' : dir ? 'var(--fg0)' : 'var(--fg2)', dim: marked ? 'var(--mark)' : cur ? 'var(--fg2)' : 'var(--dim)' };
+});
+const tab = (name, on, pinned) => ({ name, pinned: !!pinned, bg: on ? 'var(--bg1)' : 'transparent', fg: on ? 'var(--fg0)' : 'var(--dim)', top: on ? 'var(--accent)' : 'transparent' });
+const left = [['..', '', '<DIR>', '', '', 'd'], ['.git', '', '<DIR>', '2026-12-08 09:41', 'drwxr-xr-x', 'd'], ['Sources', '', '<DIR>', '2026-12-07 22:10', 'drwxr-xr-x', 'd'],
+['Tests', '', '<DIR>', '2026-12-06 18:02', 'drwxr-xr-x', 'd'], ['docs', '', '<DIR>', '2026-12-05 11:30', 'drwxr-xr-x', 'd'], ['Resources', '', '<DIR>', '2026-12-01 08:15', 'drwxr-xr-x', 'd'],
+['AGENTS', 'md', '4.2 K', '2026-12-08 09:12', '-rw-r--r--'], ['Package', 'swift', '1.8 K', '2026-12-07 21:55', '-rw-r--r--', 'c'], ['Package', 'resolved', '3.1 K', '2026-12-07 21:55', '-rw-r--r--'],
+['README', 'md', '9.6 K', '2026-12-04 17:48', '-rw-r--r--', 'm'], ['architecture', 'drawio', '212 K', '2026-12-03 14:20', '-rw-r--r--', 'm'], ['benchmark-1M-files', 'csv', '48.3 M', '2026-12-02 23:01', '-rw-r--r--', 'm'],
+['build', 'sh', '912', '2026-11-30 10:10', '-rwxr-xr-x'], ['dualis-0.1.0', 'dmg', '38.4 M', '2026-11-29 19:44', '-rw-r--r--'], ['icon-1024', 'png', '1.2 M', '2026-11-28 16:05', '-rw-r--r--'],
+['LICENSE', '', '1.1 K', '2026-11-20 09:00', '-rw-r--r--'], ['notes', 'txt', '2.4 K', '2026-11-19 08:31', '-rw-r--r--'], ['screens', 'zip', '14.7 M', '2026-11-18 20:12', '-rw-r--r--']];
+const right = [['..', '', '<DIR>', '', '', 'd'], ['backups', '', '<DIR>', '2026-12-08 03:00', 'drwxr-x---', 'd'], ['html', '', '<DIR>', '2026-12-07 16:22', 'drwxr-xr-x', 'd'],
+['logs', '', '<DIR>', '2026-12-08 09:40', 'drwxr-x---', 'd'], ['releases', '', '<DIR>', '2026-11-29 19:50', 'drwxr-xr-x', 'd'], ['shared', '', '<DIR>', '2026-10-14 12:00', 'drwxrwxr-x', 'd'],
+['.env', 'example', '640', '2026-09-02 10:11', '-rw-r-----'], ['access', 'log', '212.5 M', '2026-12-08 09:41', '-rw-r-----'], ['deploy', 'sh', '2.2 K', '2026-11-29 19:48', '-rwxr-xr-x'],
+['docker-compose', 'yml', '1.4 K', '2026-11-12 08:30', '-rw-r--r--'], ['dualis-0.1.0', 'dmg', '38.4 M', '2026-11-29 19:50', '-rw-r--r--'], ['nginx', 'conf', '3.8 K', '2026-10-30 21:17', '-rw-r--r--'],
+['robots', 'txt', '71', '2026-08-01 07:00', '-rw-r--r--'], ['site-2026-12-08', 'tar.gz', '1.9 G', '2026-12-08 03:00', '-rw-r-----']];
+const panels = [
+{ label: 'Left panel, local', tabs: [tab('dualis', true, true), tab('Downloads'), tab('Documents')], chip: 'HOME', chipBg: 'var(--pri)', chipFg: '#ffffff',
+path: '~/Projects/dualis', free: '412 GB of 994 GB free', rows: rows(left, true), status: '3 of 18 marked · 48.5 M of 104 M', selFg: 'var(--mark)', filter: '*.*' },
+{ label: 'Right panel, remote', tabs: [tab('nas-home:/media', false, true), tab('web01:/srv/www', true)], chip: 'SCP', chipBg: 'var(--okbg)', chipFg: 'var(--okfg)',
+path: 'walter@web01:/srv/www', free: '118 GB free · 14 ms', rows: rows(right, false), status: '0 of 14 marked · 2.2 G total', selFg: 'var(--dim)', filter: '*.*' }];
+const fkeys = [['F3', 'View'], ['F4', 'Edit'], ['F5', 'Copy'], ['F6', 'Move'], ['F7', 'New Folder'], ['F8', 'Delete'], ['F9', 'Terminal here'], ['⌘K', 'Connect']].map(([key, label]) => ({ key, label }));
+return { volumes, panels, fkeys, themeClass: (this.props.theme ?? 'dark') === 'light' ? 't-light' : 't-dark' };
+}
+}
+</script>
+</body>
+</html>
