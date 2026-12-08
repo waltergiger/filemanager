@@ -113,3 +113,6 @@
 - Architecture drawn on a Claude whiteboard (link in `docs/ARCHITECTURE.md`).
 - Automation note: background key delivery covers arrows, Return, Esc etc. but no function keys; those needed full-screen control.
 - 97 tests pass.
+
+## 2026-12-08 — Version 0.8.0
+- Tagged `v0.8.0`: sidebar file-operation keys and the theme switch since 0.7.0.
