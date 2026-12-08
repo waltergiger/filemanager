@@ -13,6 +13,10 @@ pale state for unreachable volumes.
 - `docs/context/` — STATUS, DECISIONS, SESSION-LOG, ENVIRONMENT, PROJECT.
 - `design/canvas/` — sources of the visual design boards (mirror of the Claude design canvas).
 
+## Build and test
+- `swift build`, `swift test`, `./scripts/make-app.sh` (creates `build/Dualis.app`).
+- Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core); `DualisApp` (AppKit).
+
 ## Rules
 - No file-system or network call on the main thread, ever.
 - UI talks to the core only through `ServiceAPI`; it never imports a provider.

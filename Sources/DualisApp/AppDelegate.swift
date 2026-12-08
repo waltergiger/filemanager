@@ -1,0 +1,99 @@
+import AppKit
+import PaneCore
+import ServiceAPI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var main: MainWindowController!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        applyTheme()
+        main = MainWindowController(service: InProcessService())
+        buildMenu()
+        main.window?.center()
+        main.showWindow(nil)
+        main.window?.makeKeyAndOrderFront(nil)
+        main.focusActive()
+        NSApp.activate(ignoringOtherApps: true)
+
+        HotkeyCenter.shared.onPress = { [weak self] in self?.main.toggleFromHotkey() }
+        HotkeyCenter.shared.register(SettingsStore.shared.value.hotkey)
+        NotificationCenter.default.addObserver(forName: SettingsStore.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.applyTheme()
+            HotkeyCenter.shared.register(SettingsStore.shared.value.hotkey)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        main.window?.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        main.saveSession()
+    }
+
+    private func applyTheme() {
+        switch SettingsStore.shared.value.theme {
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .system: NSApp.appearance = nil
+        }
+    }
+
+    private func buildMenu() {
+        let bar = NSMenu()
+        func menu(_ title: String, _ items: [NSMenuItem]) {
+            let item = NSMenuItem()
+            let m = NSMenu(title: title)
+            items.forEach(m.addItem)
+            item.submenu = m
+            bar.addItem(item)
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command, appTarget: Bool = false) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.keyEquivalentModifierMask = mods
+            if !appTarget { i.target = self }
+            return i
+        }
+        menu("Dualis", [
+            item("Settings…", #selector(openSettings), ","), .separator(),
+            item("Hide Dualis", #selector(NSApplication.hide(_:)), "h", appTarget: true),
+            item("Quit Dualis", #selector(NSApplication.terminate(_:)), "q", appTarget: true),
+        ])
+        menu("File", [
+            item("New Tab", #selector(newTab), "t"), item("Close Tab", #selector(closeTab), "w"),
+            item("Pin or Unpin Tab", #selector(togglePin), "p", [.command, .option]), .separator(),
+            item("Open Terminal Here", #selector(terminalHere), "t", [.command, .option]),
+        ])
+        menu("View", [
+            item("Refresh", #selector(refresh), "r"),
+            item("Show Hidden Files", #selector(toggleHidden), ".", [.command, .shift]), .separator(),
+            item("Dark", #selector(themeDark)), item("Light", #selector(themeLight)), item("Match System", #selector(themeSystem)), .separator(),
+            item("Bigger Text", #selector(zoomIn), "+"), item("Smaller Text", #selector(zoomOut), "-"),
+        ])
+        menu("Go", [
+            item("Enclosing Folder", #selector(goParent), String(UnicodeScalar(NSUpArrowFunctionKey)!)),
+            item("Home", #selector(goHome), "h", [.command, .shift]),
+            item("Other Pane", #selector(otherPane), "\t", []),
+        ])
+        NSApp.mainMenu = bar
+    }
+
+    @objc private func openSettings() { SettingsWindowController.shared.show() }
+    @objc private func newTab() { main.activePane.newTab() }
+    @objc private func closeTab() { main.activePane.closeTab() }
+    @objc private func togglePin() { main.activePane.togglePin() }
+    @objc private func terminalHere() { main.activePane.openTerminal() }
+    @objc private func refresh() { main.activePane.reload() }
+    @objc private func toggleHidden() { SettingsStore.shared.value.showHidden.toggle() }
+    @objc private func themeDark() { SettingsStore.shared.value.theme = .dark }
+    @objc private func themeLight() { SettingsStore.shared.value.theme = .light }
+    @objc private func themeSystem() { SettingsStore.shared.value.theme = .system }
+    @objc private func zoomIn() { SettingsStore.shared.value.listFontSize = min(24, SettingsStore.shared.value.listFontSize + 1) }
+    @objc private func zoomOut() { SettingsStore.shared.value.listFontSize = max(9, SettingsStore.shared.value.listFontSize - 1) }
+    @objc private func goParent() { main.activePane.goParent() }
+    @objc private func goHome() { main.activePane.navigate(to: FileManager.default.homeDirectoryForCurrentUser.path) }
+    @objc private func otherPane() { main.paneWantsSwitch(main.activePane) }
+}

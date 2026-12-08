@@ -1,0 +1,216 @@
+import AppKit
+import PaneCore
+import ServiceAPI
+
+final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost {
+    let service: DualisService
+    private(set) var panes: [PaneViewController] = []
+    private var activeIndex = 0
+    private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
+    private let sidebar = NSStackView()
+
+    var activePane: PaneViewController { panes[activeIndex] }
+
+    init(service: DualisService) {
+        self.service = service
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 820),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "Dualis"
+        window.minSize = NSSize(width: 900, height: 480)
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Palette.bg2
+        window.setFrameAutosaveName("DualisMain")
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+        window.delegate = self
+        build()
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: SettingsStore.changed, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func loadSession() -> Session {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        guard var s = sessionStore.load()?.restorable(), s.panes.count == 2 else { return .initial(home: home) }
+        for p in s.panes.indices {
+            // A folder that vanished since last launch falls back to home instead of opening on an error.
+            for t in s.panes[p].tabs.indices where !FileManager.default.fileExists(atPath: s.panes[p].tabs[t].path) {
+                s.panes[p].tabs[t].path = home
+            }
+            if s.panes[p].tabs.isEmpty { s.panes[p] = PaneSession(tabs: [TabSession(path: home)]) }
+            s.panes[p].active = min(s.panes[p].active, s.panes[p].tabs.count - 1)
+        }
+        return s
+    }
+
+    private func build() {
+        let session = loadSession()
+        panes = session.panes.map { PaneViewController(service: service, session: $0) }
+        panes.forEach { $0.host = self }
+        activeIndex = min(session.activePane, 1)
+
+        let sidebarBox = ColorView(Palette.bg1)
+        sidebar.orientation = .vertical
+        sidebar.alignment = .leading
+        sidebar.spacing = 1
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebarBox.addSubview(sidebar)
+
+        let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line)
+        let row = NSStackView(views: [sidebarBox, divider1, panes[0].view, divider2, panes[1].view])
+        row.orientation = .horizontal
+        row.spacing = 0
+        row.distribution = .fill
+
+        let keys = ColorView(Palette.line)
+        let keyStack = NSStackView()
+        keyStack.orientation = .horizontal
+        keyStack.distribution = .fillEqually
+        keyStack.spacing = 1
+        keyStack.translatesAutoresizingMaskIntoConstraints = false
+        keys.addSubview(keyStack)
+        let labels = [("F3", "View"), ("F4", "Edit"), ("F5", "Copy"), ("F6", "Move"), ("F7", "New Folder"), ("F8", "Delete"), ("F9", "Terminal here"), ("⌘K", "Connect")]
+        for (i, (key, title)) in labels.enumerated() {
+            let b = NSButton(title: "\(key)  \(title)", target: self, action: #selector(fkey(_:)))
+            b.tag = i
+            b.isBordered = false
+            b.font = Fonts.ui(delta: -0.5)
+            b.contentTintColor = Palette.fg1
+            b.wantsLayer = true
+            let cell = ColorView(Palette.bg2)
+            cell.addSubview(b)
+            b.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([b.centerXAnchor.constraint(equalTo: cell.centerXAnchor), b.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+            keyStack.addArrangedSubview(cell)
+        }
+
+        let root = NSStackView(views: [row, keys])
+        root.orientation = .vertical
+        root.spacing = 0
+        root.translatesAutoresizingMaskIntoConstraints = false
+        let content = ColorView(Palette.bg2)
+        content.addSubview(root)
+        window?.contentView = content
+        let guide = content.safeAreaLayoutGuide
+
+        NSLayoutConstraint.activate([
+            root.topAnchor.constraint(equalTo: guide.topAnchor), root.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            root.leadingAnchor.constraint(equalTo: content.leadingAnchor), root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            row.widthAnchor.constraint(equalTo: root.widthAnchor), keys.widthAnchor.constraint(equalTo: root.widthAnchor),
+            keys.heightAnchor.constraint(equalToConstant: 34),
+            keyStack.topAnchor.constraint(equalTo: keys.topAnchor, constant: 1), keyStack.bottomAnchor.constraint(equalTo: keys.bottomAnchor),
+            keyStack.leadingAnchor.constraint(equalTo: keys.leadingAnchor), keyStack.trailingAnchor.constraint(equalTo: keys.trailingAnchor),
+            sidebarBox.widthAnchor.constraint(equalToConstant: 200),
+            divider1.widthAnchor.constraint(equalToConstant: 1), divider2.widthAnchor.constraint(equalToConstant: 1),
+            panes[0].view.widthAnchor.constraint(equalTo: panes[1].view.widthAnchor),
+            sidebarBox.heightAnchor.constraint(equalTo: row.heightAnchor), divider1.heightAnchor.constraint(equalTo: row.heightAnchor),
+            divider2.heightAnchor.constraint(equalTo: row.heightAnchor),
+            panes[0].view.heightAnchor.constraint(equalTo: row.heightAnchor), panes[1].view.heightAnchor.constraint(equalTo: row.heightAnchor),
+            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor, constant: 8),
+            sidebar.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor, constant: 8),
+            sidebar.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor, constant: -8),
+        ])
+        renderSidebar()
+        setActive(activeIndex)
+    }
+
+    private var places: [LocalPlace] = []
+
+    private func renderSidebar() {
+        sidebar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        places = service.localPlaces()
+        var lastGroup: LocalPlace.Group?
+        for (i, place) in places.enumerated() {
+            if place.group != lastGroup {
+                let header = label(place.group == .favorite ? "FAVORITES" : "VOLUMES", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim)
+                sidebar.addArrangedSubview(header)
+                sidebar.setCustomSpacing(4, after: header)
+                if lastGroup != nil, let prev = sidebar.arrangedSubviews.dropLast().last { sidebar.setCustomSpacing(14, after: prev) }
+                lastGroup = place.group
+            }
+            let b = NSButton(title: place.name, target: self, action: #selector(openPlace(_:)))
+            b.tag = i
+            b.isBordered = false
+            b.font = Fonts.ui()
+            b.contentTintColor = Palette.fg1
+            b.image = NSImage(systemSymbolName: place.group == .favorite ? "folder" : "internaldrive", accessibilityDescription: nil)
+            b.imagePosition = .imageLeading
+            b.toolTip = place.path
+            sidebar.addArrangedSubview(b)
+        }
+        if let last = sidebar.arrangedSubviews.last { sidebar.setCustomSpacing(14, after: last) }
+        sidebar.addArrangedSubview(label("NETWORK", font: Fonts.ui(.semibold, delta: -3), color: Palette.dim))
+        sidebar.addArrangedSubview(label("Permanent volumes arrive in M2", font: Fonts.ui(delta: -2), color: Palette.off))
+    }
+
+    @objc private func openPlace(_ sender: NSButton) {
+        activePane.navigate(to: places[sender.tag].path)
+        focusActive()
+    }
+
+    @objc private func fkey(_ sender: NSButton) {
+        if sender.tag == 6 {
+            activePane.openTerminal()
+        } else {
+            activePane.flash(sender.tag == 7 ? "Connect to server arrives in milestone M2." : "View, edit, copy, move, new folder and delete arrive in milestone M1.")
+        }
+        focusActive()
+    }
+
+    @objc private func settingsChanged() {
+        // Deferred one turn so the new appearance is in effect before colours are resolved again.
+        DispatchQueue.main.async {
+            self.renderSidebar()
+            self.panes.forEach { $0.applySettings() }
+        }
+    }
+
+    func setActive(_ index: Int) {
+        activeIndex = index
+        for (i, p) in panes.enumerated() { p.isActivePane = i == index }
+    }
+
+    func focusActive() {
+        window?.makeFirstResponder(activePane.table)
+    }
+
+    func saveSession() {
+        try? sessionStore.save(Session(panes: panes.map(\.session), activePane: activeIndex))
+    }
+
+    // MARK: PaneHost
+
+    func paneBecameActive(_ pane: PaneViewController) {
+        guard let i = panes.firstIndex(of: pane), i != activeIndex else { return }
+        setActive(i)
+        saveSession()
+    }
+
+    func paneWantsSwitch(_ pane: PaneViewController) {
+        setActive(1 - activeIndex)
+        focusActive()
+        saveSession()
+    }
+
+    func paneSessionChanged() { saveSession() }
+
+    // MARK: Window
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Hiding instead of closing keeps the window warm so the hot key shows it instantly.
+        NSApp.hide(nil)
+        return false
+    }
+
+    func toggleFromHotkey() {
+        guard let window else { return }
+        if NSApp.isActive && window.isVisible && window.isKeyWindow && SettingsStore.shared.value.hotkeyTogglesHide {
+            NSApp.hide(nil)
+        } else {
+            NSApp.unhide(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            focusActive()
+        }
+    }
+}
