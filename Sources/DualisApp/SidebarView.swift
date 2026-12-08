@@ -62,7 +62,8 @@ private final class RowButton: NSButton, NSDraggingSource {
 ///
 /// Keys while the sidebar has the focus: arrows move and open/close branches, Return opens in the active pane,
 /// ⌘Return in the other pane, ⌥Return in a new tab, Space toggles, ⌃Return or ⇧F10 shows the menu, letters jump,
-/// Tab or Esc goes back to the pane.
+/// Tab or Esc goes back to the pane. File operations on the cursor row: F7 new folder inside, F2 or ⇧F6 rename,
+/// F5 / F6 copy or move to the active pane, F8 or ⌘⌫ to the Trash, ⇧F8 delete permanently.
 final class SidebarView: NSView, NSMenuDelegate {
     enum Target { case active, other, newTab }
     enum FileAction { case newFolder, rename, copyToActivePane, moveToActivePane, delete(permanent: Bool) }
@@ -127,6 +128,7 @@ final class SidebarView: NSView, NSMenuDelegate {
     private var rowViews: [RowView] = []
     private var cursor: Int?
     private var cursorKey = ""
+    private var wantedKey: String?
     private var typed = (text: "", at: Date.distantPast)
     private var dropKey: String?
     private var springTimer: Timer?
@@ -203,7 +205,7 @@ final class SidebarView: NSView, NSMenuDelegate {
         expanded = Set(expanded.map { moved($0) ?? $0 })
         children = children.filter { moved($0.key) == nil }
         children[old.parent] = nil
-        if cursorKey == "f|\(old.volume)|\(old.path)" { cursorKey = "f|\(new.volume)|\(new.path)" }
+        if cursorKey == "f|\(old.volume)|\(old.path)" { wantedKey = "f|\(new.volume)|\(new.path)" }
         save()
         render()
     }
@@ -447,8 +449,16 @@ final class SidebarView: NSView, NSMenuDelegate {
     // MARK: Cursor
 
     private var isFocused: Bool { window?.firstResponder === self }
+    private var cursorRow: Row? { cursor.flatMap { rows.indices.contains($0) ? rows[$0] : nil } }
 
     private func restoreCursor() {
+        // A renamed row only reappears once its parent has been read again; the cursor waits for it.
+        if let wanted = wantedKey, let index = rows.firstIndex(where: { $0.key == wanted }) {
+            cursor = index
+            cursorKey = wanted
+            wantedKey = nil
+            return
+        }
         guard let old = cursor else { return }
         if rows.indices.contains(old), rows[old].key == cursorKey { return }
         let same = rows.indices.filter { rows[$0].key == cursorKey }
@@ -464,6 +474,7 @@ final class SidebarView: NSView, NSMenuDelegate {
     private func setCursor(_ index: Int?, reveal: Bool = false) {
         cursor = index.flatMap { rows.indices.contains($0) && rows[$0].selectable ? $0 : nil }
         cursorKey = cursor.map { rows[$0].key } ?? ""
+        wantedKey = nil
         paintCursor()
         if reveal, let cursor, rowViews.indices.contains(cursor) {
             let view = rowViews[cursor]
@@ -589,6 +600,16 @@ final class SidebarView: NSView, NSMenuDelegate {
             if let cursor { toggleRow(cursor) }
         case 109 where flags.contains(.shift):
             showMenuAtCursor()
+        // The panes' own function keys, applied to the cursor row.
+        case 98: perform(.newFolder, on: cursorRow)
+        case 120: perform(.rename, on: cursorRow)
+        case 97 where flags.contains(.shift): perform(.rename, on: cursorRow)
+        case 96: perform(.copyToActivePane, on: cursorRow)
+        case 97: perform(.moveToActivePane, on: cursorRow)
+        case 100, 51 where flags.contains(.command), 117:
+            guard let row = cursorRow else { return NSSound.beep() }
+            // No Trash on servers: there the plain key already means "permanently", and the sheet says so.
+            perform(.delete(permanent: flags.contains(.shift) || row.path?.volume != VFSPath.localVolume), on: row)
         case 48, 53:
             onLeave()
         default:
@@ -663,37 +684,64 @@ final class SidebarView: NSView, NSMenuDelegate {
         if isLocal || record?.proto == .sftp { add(isLocal ? "Open Terminal Here" : "Open SSH Session", #selector(menuTerminal)) }
         add("Copy Path", #selector(menuCopyPath))
 
-        // File operations. Each one asks before it does anything; none runs against an offline volume.
-        var online = true
-        if case .volume(let status) = row.item { online = status.state.isOnline }
-        var isFolder = false
-        if case .folder = row.item { isFolder = true }
-        var isFavorite = false
-        if case .place(let place) = row.item { isFavorite = place.group == .favorite }
-        menu.addItem(.separator())
-        add("New Folder Inside…", #selector(menuNewFolder), enabled: online)
-        // Home, a disk or a whole server is not something to rename, move or delete from a menu.
-        if isFolder { add("Rename…", #selector(menuRename)) }
-        if isFolder || isFavorite { add("Copy to Active Pane…", #selector(menuCopyToPane)) }
-        if isFolder {
-            add("Move to Active Pane…", #selector(menuMoveToPane))
-            menu.addItem(.separator())
-            if isLocal {
-                add("Move to Trash…", #selector(menuTrash))
-                let forever = add("Delete Permanently…", #selector(menuDeleteForever))
-                // Shown in place of "Move to Trash" while ⌥ is held.
-                forever.isAlternate = true
-                forever.keyEquivalentModifierMask = .option
-            } else {
-                add("Delete Permanently…", #selector(menuDeleteForever))
-            }
-        }
         if case .volume(let status) = row.item {
             add("Copy Address", #selector(menuCopyAddress))
             menu.addItem(.separator())
             add("Reconnect Now", #selector(menuRetry), enabled: !status.state.isOnline)
             add("Remove Volume", #selector(menuRemove))
         }
+
+        // File operations. Each one asks before it does anything; none runs against an offline volume. The badges
+        // name the keys that do the same on the cursor row while the sidebar has the focus.
+        @discardableResult func file(_ title: String, _ action: Selector, _ kind: FileAction, key: String) -> NSMenuItem? {
+            guard let enabled = availability(kind, for: row) else { return nil }
+            let item = add(title, action, enabled: enabled)
+            item.badge = NSMenuItemBadge(string: key)
+            return item
+        }
+        menu.addItem(.separator())
+        file("New Folder Inside…", #selector(menuNewFolder), .newFolder, key: "F7")
+        file("Rename…", #selector(menuRename), .rename, key: "F2")
+        file("Copy to Active Pane…", #selector(menuCopyToPane), .copyToActivePane, key: "F5")
+        file("Move to Active Pane…", #selector(menuMoveToPane), .moveToActivePane, key: "F6")
+        guard availability(.delete(permanent: true), for: row) != nil else { return }
+        menu.addItem(.separator())
+        if isLocal {
+            file("Move to Trash…", #selector(menuTrash), .delete(permanent: false), key: "F8")
+            // Shown in place of "Move to Trash" while ⌥ is held.
+            let forever = file("Delete Permanently…", #selector(menuDeleteForever), .delete(permanent: true), key: "⇧F8")
+            forever?.isAlternate = true
+            forever?.keyEquivalentModifierMask = .option
+        } else {
+            file("Delete Permanently…", #selector(menuDeleteForever), .delete(permanent: true), key: "F8")
+        }
+    }
+
+    /// nil: this kind of row never offers the operation. false: it does, but not right now (volume offline).
+    /// The menu and the keys both ask here, so a key can never do what the menu would not show.
+    private func availability(_ action: FileAction, for row: Row) -> Bool? {
+        guard row.path != nil else { return nil }
+        switch row.item {
+        case .folder:
+            return true
+        case .place(let place):
+            // Home, a disk or a whole server is not something to rename, move or delete.
+            switch action {
+            case .newFolder: return true
+            case .copyToActivePane: return place.group == .favorite ? true : nil
+            default: return nil
+            }
+        case .volume(let status):
+            if case .newFolder = action { return status.state.isOnline }
+            return nil
+        case .section, .note:
+            return nil
+        }
+    }
+
+    private func perform(_ action: FileAction, on row: Row?) {
+        guard let row, let path = row.path, availability(action, for: row) == true else { return NSSound.beep() }
+        onFile(action, path)
     }
 
     private func indexOfMenuRow() -> Int? {
@@ -710,12 +758,12 @@ final class SidebarView: NSView, NSMenuDelegate {
     @objc private func menuOpenOther() { menuRow?.path.map { onOpen($0, .other) } }
     @objc private func menuOpenNewTab() { menuRow?.path.map { onOpen($0, .newTab) } }
     @objc private func menuToggle() { indexOfMenuRow().map(toggleRow) }
-    @objc private func menuNewFolder() { menuRow?.path.map { onFile(.newFolder, $0) } }
-    @objc private func menuRename() { menuRow?.path.map { onFile(.rename, $0) } }
-    @objc private func menuCopyToPane() { menuRow?.path.map { onFile(.copyToActivePane, $0) } }
-    @objc private func menuMoveToPane() { menuRow?.path.map { onFile(.moveToActivePane, $0) } }
-    @objc private func menuTrash() { menuRow?.path.map { onFile(.delete(permanent: false), $0) } }
-    @objc private func menuDeleteForever() { menuRow?.path.map { onFile(.delete(permanent: true), $0) } }
+    @objc private func menuNewFolder() { perform(.newFolder, on: menuRow) }
+    @objc private func menuRename() { perform(.rename, on: menuRow) }
+    @objc private func menuCopyToPane() { perform(.copyToActivePane, on: menuRow) }
+    @objc private func menuMoveToPane() { perform(.moveToActivePane, on: menuRow) }
+    @objc private func menuTrash() { perform(.delete(permanent: false), on: menuRow) }
+    @objc private func menuDeleteForever() { perform(.delete(permanent: true), on: menuRow) }
     @objc private func menuTerminal() { menuRow?.path.map(onTerminal) }
 
     @objc private func menuRefresh() {

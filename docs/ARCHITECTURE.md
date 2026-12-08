@@ -1,5 +1,7 @@
 # Dualis — Solution Architecture
 
+> Whiteboard of the module picture: https://claude.ai/artifact/ThWpApx6kJdoS9f3WMTj4i (private to the owner; this file stays the written source).
+
 Status: **proposed** (2026-12-08). "Dualis" is a working name. Open decisions are listed in
 [context/DECISIONS.md](context/DECISIONS.md).
 

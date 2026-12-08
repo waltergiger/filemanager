@@ -106,3 +106,10 @@
 
 ## 2026-12-08 — Version 0.7.0
 - Tagged `v0.7.0`: sidebar file operations and the About window since 0.6.0.
+
+## 2026-12-08 — Sidebar file-operation keys, theme switch, architecture whiteboard
+- `SidebarView`: one `availability(action, row)` decides for both the menu and the keys; F-keys act on the cursor row; menu items carry key badges; a renamed row keeps the cursor once its parent is read again.
+- `ThemeToggleView` at the foot of the sidebar (same `theme` setting as Settings).
+- Architecture drawn on a Claude whiteboard (link in `docs/ARCHITECTURE.md`).
+- Automation note: background key delivery covers arrows, Return, Esc etc. but no function keys; those needed full-screen control.
+- 97 tests pass.

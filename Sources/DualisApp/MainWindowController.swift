@@ -9,6 +9,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private var activeIndex = 0
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
     private(set) var sidebar: SidebarView!
+    private let themeToggle = ThemeToggleView()
 
     var activePane: PaneViewController { panes[activeIndex] }
 
@@ -85,6 +86,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
         sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
         sidebarBox.addSubview(sidebar)
+        let footLine = ColorView(Palette.line)
+        sidebarBox.addSubview(footLine)
+        sidebarBox.addSubview(themeToggle)
 
         let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line)
         let row = NSStackView(views: [sidebarBox, divider1, panes[0].view, divider2, panes[1].view])
@@ -144,7 +148,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             sidebarBox.heightAnchor.constraint(equalTo: row.heightAnchor), divider1.heightAnchor.constraint(equalTo: row.heightAnchor),
             divider2.heightAnchor.constraint(equalTo: row.heightAnchor),
             panes[0].view.heightAnchor.constraint(equalTo: row.heightAnchor), panes[1].view.heightAnchor.constraint(equalTo: row.heightAnchor),
-            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor), sidebar.bottomAnchor.constraint(equalTo: sidebarBox.bottomAnchor),
+            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor), sidebar.bottomAnchor.constraint(equalTo: footLine.topAnchor),
+            footLine.heightAnchor.constraint(equalToConstant: 1), footLine.bottomAnchor.constraint(equalTo: themeToggle.topAnchor),
+            footLine.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), footLine.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
+            themeToggle.bottomAnchor.constraint(equalTo: sidebarBox.bottomAnchor),
+            themeToggle.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), themeToggle.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
             sidebar.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), sidebar.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
         ])
         setActive(activeIndex)
@@ -228,6 +236,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         // Deferred one turn so the new appearance is in effect before colours are resolved again.
         DispatchQueue.main.async {
             self.sidebar.render()
+            self.themeToggle.sync()
             self.panes.forEach { $0.applySettings() }
         }
     }
