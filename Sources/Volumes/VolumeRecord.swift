@@ -2,20 +2,22 @@ import Foundation
 
 public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public enum Proto: String, Codable, CaseIterable, Sendable {
-        case sftp, smb, ftp, ftps, webdav
+        case sftp, smb, ftp, ftps, webdav, rclone
 
         public var defaultPort: Int {
             switch self {
             case .sftp: return 22
             case .smb: return 445
             case .ftp: return 21
-            case .ftps: return 990
+            // Explicit TLS on the ordinary FTP port is what servers offer today; 990 selects the old implicit mode.
+            case .ftps: return 21
             case .webdav: return 443
+            case .rclone: return 0
             }
         }
 
         /// Protocols with a working provider in this build.
-        public var isAvailable: Bool { self == .sftp || self == .smb }
+        public var isAvailable: Bool { true }
     }
 
     public enum Auth: String, Codable, CaseIterable, Sendable { case password, keyFile }
@@ -33,6 +35,10 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public var hostKeyFingerprint: String?
     /// SMB only: refuse servers that cannot encrypt the session (SMB3). Optional so older config files still load.
     public var requireEncryption: Bool?
+    /// WebDAV only: talk plain HTTP. Password and files are then readable on the network.
+    public var plainHTTP: Bool?
+    /// FTPS only: skip certificate checks. Encrypted, but the server's identity is not verified.
+    public var acceptUntrustedCertificate: Bool?
 
     public init(id: String = UUID().uuidString, name: String = "", proto: Proto = .sftp, host: String = "", port: Int = 22,
                 user: String = "", path: String = "/", auth: Auth = .keyFile, keyPath: String? = nil, hostKeyFingerprint: String? = nil) {
@@ -51,7 +57,8 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public var displayName: String { name.isEmpty ? host : name }
 
     public var url: String {
-        let scheme = proto == .webdav ? "https" : proto.rawValue
+        if proto == .rclone { return "rclone://\(host)\(path == "/" ? "" : path)" }
+        let scheme = proto == .webdav ? (plainHTTP == true ? "http" : "https") : proto.rawValue
         let portPart = port == proto.defaultPort ? "" : ":\(port)"
         return "\(scheme)://\(user.isEmpty ? "" : user + "@")\(host)\(portPart)\(path == "/" ? "" : path)"
     }
@@ -61,16 +68,21 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
         guard let c = URLComponents(string: text.trimmingCharacters(in: .whitespaces)), let scheme = c.scheme?.lowercased(),
               let host = c.host, !host.isEmpty else { return nil }
         let proto: Proto
+        var plain: Bool?
         switch scheme {
         case "sftp", "ssh", "scp": proto = .sftp
         case "smb", "cifs": proto = .smb
         case "ftp": proto = .ftp
-        case "ftps": proto = .ftps
-        case "http", "https", "webdav", "dav", "davs": proto = .webdav
+        case "ftps", "ftpes": proto = .ftps
+        case "https", "webdav", "davs": proto = .webdav
+        case "http", "dav": (proto, plain) = (.webdav, true)
+        case "rclone": proto = .rclone
         default: return nil
         }
-        return VolumeRecord(name: host, proto: proto, host: host, port: c.port ?? proto.defaultPort, user: c.user ?? "",
-                            path: c.path.isEmpty ? "/" : c.path)
+        var record = VolumeRecord(name: host, proto: proto, host: host, port: c.port ?? (plain == true ? 80 : proto.defaultPort), user: c.user ?? "",
+                                  path: c.path.isEmpty ? "/" : c.path, auth: proto == .sftp ? .keyFile : .password)
+        record.plainHTTP = plain
+        return record
     }
 }
 

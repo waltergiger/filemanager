@@ -11,6 +11,8 @@ cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
 mkdir -p "$APP/Contents/Frameworks"
 cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
+# App Transport Security is opened up because a file manager connects to servers the user names, including a
+# self-signed NAS and, only when the user ticks "plain HTTP", unencrypted WebDAV. Certificate checks stay in the code.
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>
 PLIST

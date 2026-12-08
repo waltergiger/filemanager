@@ -46,6 +46,24 @@ public struct VFSPath: Sendable, Hashable, Codable {
         self.path = VFSPath.normalize(path)
     }
 
+    private static let archivePrefix = "archive:"
+    private static let archiveExtensions: Set<String> = ["zip", "jar", "tar", "tgz", "tbz", "tbz2", "txz", "7z", "rar", "iso", "cpio", "xar", "cab", "lha", "lzh"]
+
+    /// The inside of a local archive file, addressed like any other volume.
+    public static func archive(_ localFile: String) -> VFSPath { VFSPath(volume: archivePrefix + localFile, path: "/") }
+
+    /// The local archive file this path lives in, or nil for ordinary volumes.
+    public var archiveFile: String? {
+        volume.hasPrefix(Self.archivePrefix) ? String(volume.dropFirst(Self.archivePrefix.count)) : nil
+    }
+
+    public static func isArchiveName(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        if [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"].contains(where: lower.hasSuffix) { return true }
+        guard let dot = lower.lastIndex(of: "."), dot != lower.startIndex else { return false }
+        return archiveExtensions.contains(String(lower[lower.index(after: dot)...]))
+    }
+
     public var isRoot: Bool { path == "/" }
     public var lastComponent: String { isRoot ? "/" : String(path[path.index(after: path.lastIndex(of: "/")!)...]) }
 

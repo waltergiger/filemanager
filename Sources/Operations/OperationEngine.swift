@@ -327,7 +327,9 @@ public actor OperationEngine {
                 live.set(offset)
                 if data.count < chunkSize { break }
             }
+            try await dest.finishWrite(to.path, commit: true)
         } catch {
+            try? await dest.finishWrite(to.path, commit: false)
             // A half-written target must not be mistaken for a complete file later.
             try? await dest.remove(to.path)
             throw error

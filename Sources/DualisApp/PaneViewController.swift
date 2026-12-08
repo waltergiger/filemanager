@@ -172,6 +172,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tabBar.onNew = { [weak self] in self?.newTab() }
         tabBar.titleForVolume = { [weak self] id in
             guard let self else { return nil }
+            if let file = VFSPath(volume: id, path: "/").archiveFile { return VFSPath(path: file).lastComponent }
             return self.host?.paneLabel(for: VFSPath(volume: id, path: "/")).replacingOccurrences(of: ":/", with: "")
         }
         view = root
@@ -249,7 +250,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     private func show(_ arranged: [Entry], notice: String?, select name: String?) {
         self.notice = notice
-        let parent = currentPath == "/" ? [] : [Entry(name: Self.parentName, kind: .directory)]
+        // The top of an archive still has a way out: back to the folder the archive file is in.
+        let parent = currentPath == "/" && current.archiveFile == nil ? [] : [Entry(name: Self.parentName, kind: .directory)]
         entries = parent + arranged
         table.reloadData()
         let row = name.flatMap { n in entries.firstIndex { $0.name == n } } ?? 0
@@ -299,6 +301,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func goParent() {
         let here = current
+        if here.isRoot, let file = here.archiveFile {
+            let outer = VFSPath(path: file)
+            return navigate(to: outer.parent, select: outer.lastComponent)
+        }
         guard !here.isRoot else { return }
         navigate(to: here.parent, select: here.lastComponent)
     }
@@ -309,10 +315,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let target = current.appending(e.name)
         if e.isDirectory {
             navigate(to: target)
+        } else if isLocal && VFSPath.isArchiveName(e.name) {
+            navigate(to: VFSPath.archive(target.path))
         } else if isLocal {
             NSWorkspace.shared.open(URL(fileURLWithPath: target.path))
         } else {
-            flash("Remote file: F3 views it, F5 copies it to the other pane.")
+            flash(current.archiveFile != nil ? "Inside an archive: F3 views the file, F5 unpacks it to the other pane." : "Remote file: F3 views it, F5 copies it to the other pane.")
         }
     }
 

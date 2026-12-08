@@ -149,7 +149,7 @@ public actor VolumeManager {
     public func test(_ record: VolumeRecord, secret: String?) async -> (VolumeState, String?) {
         guard let provider = factory(record, secret ?? secrets.secret(for: record.id)) else { return (.offline("This protocol is not available yet"), nil) }
         do {
-            let fingerprint = try await Deadline.run(connectTimeout) { try await provider.connect() }
+            let fingerprint = try await Deadline.run(connectTimeout + provider.signInAllowance) { try await provider.connect() }
             await provider.disconnect()
             return (.online, fingerprint)
         } catch {
@@ -177,7 +177,7 @@ public actor VolumeManager {
         Task {
             let started = ContinuousClock.now
             do {
-                let fingerprint = try await Deadline.run(timeout) { try await provider.connect() }
+                let fingerprint = try await Deadline.run(timeout + provider.signInAllowance) { try await provider.connect() }
                 let elapsed = ContinuousClock.now - started
                 self.connected(id, provider, fingerprint: fingerprint, generation: generation,
                                latencyMs: Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
@@ -231,6 +231,7 @@ public actor VolumeManager {
         // Retrying a rejected sign-in or a changed server identity on a timer would be pointless or unsafe; both wait for the user.
         case .authFailed: return .needsAuth(VFSError.authFailed.message)
         case .hostKeyChanged: return .needsAuth(VFSError.hostKeyChanged.message)
+        case .untrusted: return .needsAuth(VFSError.untrusted.message)
         case .some(let e): return .offline(e.message)
         case nil: return .offline("Unreachable")
         }

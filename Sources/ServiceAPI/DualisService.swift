@@ -3,7 +3,11 @@ import Foundation
 import Operations
 import ProviderLocal
 import ProviderSFTP
+import ProviderArchive
+import ProviderFTP
+import ProviderRclone
 import ProviderSMB
+import ProviderWebDAV
 import VFSCore
 import Volumes
 
@@ -46,6 +50,9 @@ public protocol DualisService: Sendable {
     func resumeJob(_ id: UInt64) async
     func cancelJob(_ id: UInt64) async
     func dismissJob(_ id: UInt64) async
+
+    /// Stops helper processes. Called once when the app quits.
+    func shutdown()
 }
 
 public final class InProcessService: DualisService {
@@ -53,6 +60,7 @@ public final class InProcessService: DualisService {
     private let engine: OperationEngine
     private let volumes: VolumeManager
     private let cache: ListingCache
+    private let archives = ArchiveMounts()
 
     public init(supportDir: URL, secrets: any SecretStore = KeychainSecretStore()) {
         let local = local
@@ -63,6 +71,19 @@ public final class InProcessService: DualisService {
                 return SMBProvider(config: SMBConfig(host: record.host, port: record.port, user: record.user, password: secret ?? "",
                                                      initialShare: share, requireEncryption: record.requireEncryption ?? false))
             }
+            switch record.proto {
+            case .webdav:
+                return WebDAVProvider(config: WebDAVConfig(secure: record.plainHTTP != true, host: record.host, port: record.port, user: record.user,
+                                                           password: secret ?? "", probePath: record.path, pinnedCertificate: record.hostKeyFingerprint))
+            case .ftp, .ftps:
+                let security: FTPConfig.Security = record.proto == .ftp ? .none : record.port == 990 ? .implicitTLS : .explicitTLS
+                return FTPProvider(config: FTPConfig(host: record.host, port: record.port, user: record.user.isEmpty ? "anonymous" : record.user,
+                                                     password: secret ?? "", security: security,
+                                                     acceptUntrustedCertificate: record.acceptUntrustedCertificate ?? false, probePath: record.path))
+            case .rclone:
+                return RcloneProvider(config: RcloneConfig(fs: record.host.contains(":") ? record.host : record.host + ":", probePath: record.path))
+            default: break
+            }
             guard record.proto == .sftp else { return nil }
             let auth: SFTPConfig.Auth = record.auth == .password
                 ? .password(secret ?? "")
@@ -72,8 +93,10 @@ public final class InProcessService: DualisService {
         }
         self.volumes = volumes
         cache = ListingCache(directory: supportDir.appendingPathComponent("cache"))
+        let archives = archives
         engine = OperationEngine { path in
             if path.volume == VFSPath.localVolume { return local }
+            if let file = path.archiveFile { return await archives.provider(for: file) }
             return try await volumes.provider(for: path.volume)
         }
         Task { await volumes.start() }
@@ -97,15 +120,20 @@ public final class InProcessService: DualisService {
     public func resumeJob(_ id: UInt64) async { await engine.resume(id) }
     public func cancelJob(_ id: UInt64) async { await engine.cancel(id) }
     public func dismissJob(_ id: UInt64) async { await engine.dismiss(id) }
+    public func shutdown() { RcloneDaemon.terminateNow() }
 
     private func provider(_ path: VFSPath) async throws -> any FileProvider {
         if path.volume == VFSPath.localVolume { return local }
+        if let file = path.archiveFile { return await archives.provider(for: file) }
         return try await volumes.provider(for: path.volume)
     }
 
     public func list(_ path: VFSPath) async throws -> FolderContents {
         if path.volume == VFSPath.localVolume {
             return FolderContents(entries: try await local.listAll(path.path), stale: false)
+        }
+        if let file = path.archiveFile {
+            return FolderContents(entries: try await archives.provider(for: file).listAll(path.path), stale: false)
         }
         do {
             let p = try await volumes.provider(for: path.volume)
@@ -128,5 +156,23 @@ public final class InProcessService: DualisService {
 
     public func localPlaces() -> [LocalPlace] {
         LocalVolumes.places()
+    }
+}
+
+/// Keeps one provider per open archive so its index and unpack cache are reused; a changed file gets a fresh one.
+actor ArchiveMounts {
+    private var open: [String: (stamp: Date?, provider: ArchiveProvider)] = [:]
+    private var order: [String] = []
+
+    func provider(for file: String) -> ArchiveProvider {
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: file))?[.modificationDate] as? Date
+        if let hit = open[file], hit.stamp == stamp { return hit.provider }
+        let made = ArchiveProvider(archivePath: file)
+        open[file] = (stamp, made)
+        order.removeAll { $0 == file }
+        order.append(file)
+        // Each open archive may hold unpacked data on disk; only the most recent few are kept.
+        while order.count > 6 { open[order.removeFirst()] = nil }
+        return made
     }
 }

@@ -39,3 +39,12 @@
 - Connect sheet: a pasted URL's port was overwritten by the protocol's default; fixed. SMB shows "Share" and a "Require encryption" toggle instead of the SSH key fields.
 - New `ServiceAPITests` target: volume → probe → copy up → list → copy back → delete, through the same door the UI uses.
 - Test server recipe: `docker run -d -p 127.0.0.1:4450:445 -e NAME=test -e USER=dualis -e PASS=<random> dockurr/samba`.
+
+## 2026-12-08 — M3: WebDAV, FTP/FTPS, rclone bridge, archives
+- Provider protocol gained `finishWrite(path, commit:)`: upload-only protocols (WebDAV PUT, rclone multipart) spool chunks to a 0600 temp file and send on commit. The engine calls it after the last chunk and with `commit: false` on failure.
+- `ConnectableProvider.signInAllowance` + `Reachability.tcp`: servers delay the answer to a wrong password by seconds; treating that as "unreachable" made the retry timer repeat the bad sign-in (lock-out risk). FTP now checks the port within 3 s and gives the login 8 s more.
+- New targets: `ProviderWebDAV` (URLSession), `CCurlShim` + `ProviderFTP` (system libcurl; its setter is variadic, hence the C shim), `ProviderRclone`, `CArchiveShim` + `ProviderArchive` (system libarchive; the SDK ships the library but no headers, so the few prototypes are declared in the shim).
+- Found by tests: Swift treats CR+LF as one `Character`, so the FTP command-injection guard must look at unicode scalars. vsftpd demands TLS session reuse on the data channel, which the system curl only manages up to TLS 1.2. After a ranged download over TLS the control connection can get out of step (curl 13/14): reconnect and retry once. rclone's WebDAV server answers MKCOL on an existing folder with success, so `mkdir` checks first. Go's multipart parser wants backslash-escaped quotes in file names.
+- Archive volumes are addressed as `archive:<local file>`; entry names with `..` are ignored and extraction never uses a name from the archive as an output path.
+- Connect sheet has six protocols; the canvas `Connect` board is now behind the app (no rclone tab there).
+- Test servers, all bound to 127.0.0.1: `rclone/rclone serve webdav` (plain and with a self-signed certificate), `delfer/alpine-ftp-server` (vsftpd, plain and TLS), `rclone/rclone serve ftp` (MLSD), `rclone/rclone rcd --rc-serve`.

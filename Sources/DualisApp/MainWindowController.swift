@@ -263,6 +263,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
 
     func paneLabel(for path: VFSPath) -> String {
         guard path.volume != VFSPath.localVolume else { return path.path }
+        if let file = path.archiveFile { return file + (path.isRoot ? "/" : path.path) }
         guard let record = volumes.first(where: { $0.id == path.volume })?.record else { return "unknown volume:\(path.path)" }
         return "\(record.displayName):\(path.path)"
     }

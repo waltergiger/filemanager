@@ -13,7 +13,19 @@ struct ConnectView: View {
     @State private var result: (text: String, ok: Bool)?
     @State private var testing = false
 
-    private var canConnect: Bool { record.proto.isAvailable && !record.host.isEmpty && !record.user.isEmpty }
+    // Only SSH always needs a user; FTP may be anonymous, SMB guest, and rclone signs in with its own stored tokens.
+    private var canConnect: Bool { !record.host.isEmpty && (record.proto != .sftp || !record.user.isEmpty) }
+    private var isRclone: Bool { record.proto == .rclone }
+
+    private var caution: String? {
+        switch record.proto {
+        case .ftp: return "FTP is not encrypted: the password and every file cross the network readable. Prefer FTPS or SFTP."
+        case .ftps where record.acceptUntrustedCertificate == true: return "Encrypted, but the server's identity is not checked."
+        case .webdav where record.plainHTTP == true: return "Plain HTTP is not encrypted: the password and every file cross the network readable."
+        case .rclone: return "Uses a remote set up with “rclone config” (S3, Google Drive, OneDrive, Dropbox, …). rclone must be installed."
+        default: return nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -22,7 +34,7 @@ struct ConnectView: View {
                 Spacer()
                 Text("Paste a URL to fill everything at once").font(.caption).foregroundStyle(.secondary)
             }
-            TextField("sftp://user@host:22/path  or  smb://user@nas/share", text: $url)
+            TextField("sftp://  smb://  ftp://  ftps://  https://  rclone://remote/path", text: $url)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(.body, design: .monospaced))
                 .onChange(of: url) { _, text in
@@ -33,6 +45,7 @@ struct ConnectView: View {
                     record.user = parsed.user
                     record.path = parsed.path
                     record.name = parsed.name
+                    record.plainHTTP = parsed.plainHTTP
                     portText = String(parsed.port)
                 }
 
@@ -48,30 +61,42 @@ struct ConnectView: View {
                 }
                 if proto != .sftp { record.auth = .password }
             }
-            if !record.proto.isAvailable {
-                Text("\(record.proto.rawValue.uppercased()) arrives in the next milestone. SFTP and SMB work today.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if let caution {
+                Label(caution, systemImage: isRclone ? "info.circle" : "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(isRclone ? Color.secondary : Color.orange).fixedSize(horizontal: false, vertical: true)
             }
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
-                    Text("Host")
-                    TextField("server.example.net", text: $record.host)
+                    Text(isRclone ? "Remote" : "Host")
+                    TextField(isRclone ? "gdrive" : "server.example.net", text: $record.host)
                     Text("Port")
-                    TextField("22", text: $portText).frame(width: 64)
+                    TextField("22", text: $portText).frame(width: 64).disabled(isRclone)
                         .onChange(of: portText) { _, text in record.port = Int(text) ?? record.proto.defaultPort }
                 }
                 GridRow {
                     Text("User")
-                    TextField("user", text: $record.user)
+                    TextField(record.proto == .ftp || record.proto == .ftps ? "empty = anonymous" : "user", text: $record.user).disabled(isRclone)
                     Text(record.proto == .smb ? "Share" : "Path")
                     TextField(record.proto == .smb ? "/share · empty lists all" : "/", text: $record.path).frame(width: 160)
                 }
                 GridRow {
-                    Text(record.proto == .smb ? "Security" : "Sign in")
+                    Text(record.proto == .sftp ? "Sign in" : "Security")
                     if record.proto == .smb {
                         Toggle("Require encryption", isOn: Binding(get: { record.requireEncryption ?? false }, set: { record.requireEncryption = $0 }))
                             .help("Refuses servers that cannot encrypt the session (SMB 3). Leave off for older NAS firmware.")
+                    } else if record.proto == .ftps {
+                        Toggle("Accept untrusted certificate", isOn: Binding(get: { record.acceptUntrustedCertificate ?? false }, set: { record.acceptUntrustedCertificate = $0 }))
+                            .help("For a NAS with a self-signed certificate. The connection stays encrypted, but anyone could pose as the server.")
+                    } else if record.proto == .webdav {
+                        Toggle("Plain HTTP", isOn: Binding(get: { record.plainHTTP ?? false }, set: { on in
+                            record.plainHTTP = on
+                            // Follow the scheme's usual port unless the user chose a different one.
+                            if record.port == (on ? 443 : 80) { record.port = on ? 80 : 443; portText = String(record.port) }
+                        }))
+                        .help("Off: HTTPS. A self-signed certificate is remembered on first connect and must not change afterwards.")
+                    } else if record.proto == .ftp || isRclone {
+                        Text(isRclone ? "handled by rclone" : "none").foregroundStyle(.secondary)
                     } else {
                         Picker("", selection: $record.auth) {
                             Text("SSH key file").tag(VolumeRecord.Auth.keyFile)
@@ -89,9 +114,11 @@ struct ConnectView: View {
                             .gridCellColumns(3)
                     }
                 }
+                if !isRclone {
                 GridRow {
                     Text(record.auth == .keyFile ? "Passphrase" : "Password")
                     SecureField(record.auth == .keyFile ? "only if the key has one" : "", text: $secret).gridCellColumns(3)
+                }
                 }
             }
             .textFieldStyle(.roundedBorder)
@@ -133,7 +160,7 @@ struct ConnectView: View {
         Task { @MainActor in
             let (state, fingerprint) = await service.testVolume(r, secret: secret.isEmpty ? nil : secret)
             switch state {
-            case .online: result = (fingerprint.map { "Reachable · host key \($0)" } ?? "Reachable · signed in", true)
+            case .online: result = (fingerprint.map { "Reachable · \(record.proto == .sftp ? "host key" : "certificate") \($0)" } ?? "Reachable · signed in", true)
             case .offline(let why), .needsAuth(let why): result = (why, false)
             default: result = ("No answer", false)
             }

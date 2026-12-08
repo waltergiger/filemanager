@@ -1,5 +1,6 @@
 import DualisKit
 import Foundation
+import Network
 
 public enum VFSError: Error, Equatable, Sendable {
     case notFound
@@ -11,6 +12,8 @@ public enum VFSError: Error, Equatable, Sendable {
     case timeout
     case authFailed
     case hostKeyChanged
+    /// The connection could not be encrypted, or the server's certificate is not trusted.
+    case untrusted
     case unknownVolume(String)
     case io(Int32)
 
@@ -25,6 +28,7 @@ public enum VFSError: Error, Equatable, Sendable {
         case .timeout: return "No answer from the server"
         case .authFailed: return "Sign-in was rejected"
         case .hostKeyChanged: return "The server's identity changed"
+        case .untrusted: return "No trusted encrypted connection to this server"
         case .unknownVolume(let v): return "Unknown volume \(v)"
         case .io(let code): return "I/O error \(code)"
         }
@@ -46,6 +50,9 @@ public protocol FileProvider: Sendable {
     /// Positional and stateless, so a slow consumer applies back-pressure and an interrupted transfer can resume at an offset.
     func read(_ path: String, offset: Int64, length: Int) async throws -> Data
     func write(_ path: String, offset: Int64, data: Data) async throws
+    /// Called once after the last `write` of a file. Protocols that can only upload a whole file (WebDAV PUT) collect the
+    /// chunks locally and send them here; `commit: false` means the transfer failed and anything collected is dropped.
+    func finishWrite(_ path: String, commit: Bool) async throws
 
     /// Fast path for a copy inside one provider (clone, server-side copy). Returns false when the provider has none.
     func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool
@@ -58,6 +65,7 @@ extension FileProvider {
     public func rename(_ from: String, to: String) async throws { throw VFSError.unsupported }
     public func read(_ path: String, offset: Int64, length: Int) async throws -> Data { throw VFSError.unsupported }
     public func write(_ path: String, offset: Int64, data: Data) async throws { throw VFSError.unsupported }
+    public func finishWrite(_ path: String, commit: Bool) async throws {}
     public func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool { false }
 }
 
@@ -91,6 +99,46 @@ public protocol ConnectableProvider: FileProvider {
     /// Returns the fingerprint of the server identity that was accepted, when the protocol has one.
     func connect() async throws -> String?
     func disconnect() async
+    /// Extra time a probe may take once the server has answered. Some servers delay the reply to a wrong password by
+    /// seconds; cutting that off would look like "unreachable" and the retry timer would then repeat the bad sign-in.
+    nonisolated var signInAllowance: Duration { get }
+}
+
+extension ConnectableProvider {
+    public nonisolated var signInAllowance: Duration { .zero }
+}
+
+public enum Reachability {
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func first() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+    }
+
+    /// True when a TCP connection to the port opens within the limit. Says nothing about who answers.
+    public static func tcp(host: String, port: Int, within limit: Duration) async -> Bool {
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
+        let flag = Flag()
+        let queue = DispatchQueue(label: "dualis.reach")
+        return await withCheckedContinuation { continuation in
+            @Sendable func finish(_ ok: Bool) {
+                guard flag.first() else { return }
+                connection.cancel()
+                continuation.resume(returning: ok)
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready: finish(true)
+                case .failed, .cancelled, .waiting: finish(false)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            let ms = Int(limit.components.seconds * 1000 + limit.components.attoseconds / 1_000_000_000_000_000)
+            queue.asyncAfter(deadline: .now() + .milliseconds(ms)) { finish(false) }
+        }
+    }
 }
 
 public enum Deadline {

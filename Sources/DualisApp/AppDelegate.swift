@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         main.saveSession()
+        main.service.shutdown()
     }
 
     private func applyTheme() {
