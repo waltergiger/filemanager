@@ -5,6 +5,7 @@ import ProviderLocal
 import ProviderSFTP
 import ProviderArchive
 import ProviderFTP
+import ProviderPlugin
 import ProviderRclone
 import ProviderSMB
 import ProviderWebDAV
@@ -21,6 +22,7 @@ import Volumes
 @_exported import struct Operations.JobSnapshot
 
 @_exported import struct ProviderLocal.LocalPlace
+@_exported import struct ProviderPlugin.InstalledPlugin
 @_exported import enum Tools.ChecksumAlgorithm
 @_exported import enum Tools.MultiRename
 @_exported import struct Tools.RenameProposal
@@ -74,6 +76,8 @@ public protocol DualisService: Sendable {
     /// Turns the chosen actions into ordinary background jobs and returns their ids.
     func applySync(_ items: [SyncItem], left: VFSPath, right: VFSPath) async -> [UInt64]
 
+    func installedPlugins() -> [InstalledPlugin]
+
     /// Stops helper processes. Called once when the app quits.
     func shutdown()
 }
@@ -84,9 +88,12 @@ public final class InProcessService: DualisService {
     private let volumes: VolumeManager
     private let cache: ListingCache
     private let archives = ArchiveMounts()
+    private let plugins: PluginRegistry
 
     public init(supportDir: URL, secrets: any SecretStore = KeychainSecretStore()) {
         let local = local
+        let plugins = PluginRegistry(directory: supportDir.appendingPathComponent("Plugins"))
+        self.plugins = plugins
         let volumes = VolumeManager(storeURL: supportDir.appendingPathComponent("volumes.json"), secrets: secrets) { record, secret in
             if record.proto == .smb {
                 // The first path component is the share; without one the volume opens on the server's share list.
@@ -103,6 +110,10 @@ public final class InProcessService: DualisService {
                 return FTPProvider(config: FTPConfig(host: record.host, port: record.port, user: record.user.isEmpty ? "anonymous" : record.user,
                                                      password: secret ?? "", security: security,
                                                      acceptUntrustedCertificate: record.acceptUntrustedCertificate ?? false, probePath: record.path))
+            case .plugin:
+                // The host field names the plugin; an unknown or unsafe one gives no provider and the volume stays offline.
+                guard let plugin = plugins.find(record.host) else { return nil }
+                return PluginProvider(config: PluginConfig(plugin: plugin, user: record.user, path: record.path, secret: secret))
             case .rclone:
                 return RcloneProvider(config: RcloneConfig(fs: record.host.contains(":") ? record.host : record.host + ":", probePath: record.path))
             default: break
@@ -144,6 +155,7 @@ public final class InProcessService: DualisService {
     public func cancelJob(_ id: UInt64) async { await engine.cancel(id) }
     public func dismissJob(_ id: UInt64) async { await engine.dismiss(id) }
     public func shutdown() { RcloneDaemon.terminateNow() }
+    public func installedPlugins() -> [InstalledPlugin] { plugins.all() }
 
     // MARK: Tools
 

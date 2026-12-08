@@ -4,10 +4,16 @@ import ServiceAPI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var main: MainWindowController!
+    private var socket: ServiceSocket?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyTheme()
-        main = MainWindowController(service: InProcessService(supportDir: SettingsStore.supportDir))
+        let service = InProcessService(supportDir: SettingsStore.supportDir)
+        main = MainWindowController(service: service)
+        // The command line tool and other programs of this user reach the same core through this socket. When a
+        // headless `dualisctl serve` already owns it, the app simply runs without one.
+        let socket = ServiceSocket(service: service, path: ServiceSocket.path(in: SettingsStore.supportDir))
+        if (try? socket.start()) != nil { self.socket = socket }
         buildMenu()
         main.window?.center()
         main.showWindow(nil)
@@ -32,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         main.saveSession()
+        socket?.stop()
         main.service.shutdown()
     }
 

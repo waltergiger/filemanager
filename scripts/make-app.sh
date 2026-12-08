@@ -11,6 +11,12 @@ cp .build/release/Dualis "$APP/Contents/MacOS/Dualis"
 mkdir -p "$APP/Contents/Frameworks"
 cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
+# The command line tool and the sample plugin travel inside the bundle; the tool links the same SMB library.
+mkdir -p "$APP/Contents/SharedSupport/bin" "$APP/Contents/SharedSupport/Plugins/memory"
+cp .build/release/dualisctl "$APP/Contents/SharedSupport/bin/dualisctl"
+install_name_tool -add_rpath @executable_path/../../Frameworks "$APP/Contents/SharedSupport/bin/dualisctl"
+cp .build/release/dualis-plugin-memory "$APP/Contents/SharedSupport/Plugins/memory/"
+printf '{"id": "memory", "name": "Memory volume (sample)", "executable": "dualis-plugin-memory", "version": "1.0", "description": "Keeps files in memory until the volume is closed. Shows how a plugin is built."}\n' > "$APP/Contents/SharedSupport/Plugins/memory/plugin.json"
 # App Transport Security is opened up because a file manager connects to servers the user names, including a
 # self-signed NAS and, only when the user ticks "plain HTTP", unencrypted WebDAV. Certificate checks stay in the code.
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -32,5 +38,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 # Editing the load commands voids the linker's ad-hoc signature, and Apple silicon refuses to run unsigned code.
-codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP"
+codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP/Contents/SharedSupport/bin/dualisctl" \
+  "$APP/Contents/SharedSupport/Plugins/memory/dualis-plugin-memory" "$APP"
 echo "Built $APP"

@@ -10,12 +10,13 @@ pale state for unreachable volumes.
 
 ## Where things are
 - `docs/ARCHITECTURE.md` — solution architecture (proposed).
+- `docs/HEADLESS.md` — CLI, JSON-RPC methods, plugin protocol.
 - `docs/context/` — STATUS, DECISIONS, SESSION-LOG, ENVIRONMENT, PROJECT.
 - `design/canvas/` — sources of the visual design boards (mirror of the Claude design canvas).
 
 ## Build and test
 - `swift build`, `swift test`, `./scripts/make-app.sh` (creates `build/Dualis.app`).
-- Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `ProviderSFTP`; `ProviderSMB`; `ProviderWebDAV`; `ProviderFTP` (+ `CCurlShim`); `ProviderRclone`; `ProviderArchive` (+ `CArchiveShim`); `Volumes` (permanent mappings, offline state machine, Keychain); `Operations` (background job engine); `Tools` (find, multi-rename, sync planner, compare, checksums); `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core); `DualisApp` (AppKit).
+- Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `ProviderSFTP`; `ProviderSMB`; `ProviderWebDAV`; `ProviderFTP` (+ `CCurlShim`); `ProviderRclone`; `ProviderArchive` (+ `CArchiveShim`); `Volumes` (permanent mappings, offline state machine, Keychain); `Operations` (background job engine); `Tools` (find, multi-rename, sync planner, compare, checksums); `RPC` (JSON-RPC peer, Unix socket); `ProviderPlugin` (out-of-process providers, plugin SDK) + `dualis-plugin-memory` (sample); `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core, plus the JSON method table and socket); `dualisctl` (CLI); `DualisApp` (AppKit).
 
 ## Rules
 - No file-system or network call on the main thread, ever.

@@ -42,6 +42,15 @@ public struct SyncItem: Sendable, Equatable, Identifiable {
     public var state: State
     public var action: Action = .none
 
+    public init(relativePath: String, isDirectory: Bool, left: Entry? = nil, right: Entry? = nil, state: State, action: Action = .none) {
+        self.relativePath = relativePath
+        self.isDirectory = isDirectory
+        self.left = left
+        self.right = right
+        self.state = state
+        self.action = action
+    }
+
     public var id: String { relativePath }
 
     /// Actions that make sense for this item, in the order a user would cycle through them.

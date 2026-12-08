@@ -97,7 +97,10 @@ protocol; the XPC split is switched on in M2. The module boundary is identical i
 | `Operations` | Job queue: copy, move, delete, pack, sync; pause, resume, speed limit, conflict policy. | VFSCore |
 | `Index` | Listing cache (SQLite/GRDB), find-files, duplicate finder, optional Spotlight fast path. | VFSCore |
 | `Tools` | Multi-rename engine, directory sync planner, compare-by-content, checksums. | VFSCore |
-| `ServiceAPI` | XPC interface, JSON-RPC server, event stream (job progress, volume state). | all of the above |
+| `RPC` | JSON-RPC 2.0 peer, owner-only Unix socket, wire types. | VFSCore |
+| `ProviderPlugin` | Out-of-process providers over stdin/stdout, plugin registry, Swift plugin SDK. | VFSCore, RPC |
+| `ServiceAPI` | Service protocol, JSON method table, socket server (see [HEADLESS.md](HEADLESS.md)). | all of the above |
+| `dualisctl` | Command line client and headless host. | ServiceAPI |
 | `DualisUI` | AppKit window, panes, tabs, Lister (F3), settings, themes, hotkey, command palette. | ServiceAPI client only |
 
 `DualisUI` never imports a provider. Everything it needs goes through `ServiceAPI`, which is what

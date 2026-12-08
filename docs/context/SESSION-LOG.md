@@ -56,3 +56,12 @@
 - UI: Tools menu and four SwiftUI sheets in `Tools+UI.swift`; panes expose `targetEntries` and `siblingNames`.
 - 64 tests pass without servers; server-backed suites were not re-run. Checked in the app on a scratch folder (see STATUS).
 - Decisions D24–D26.
+
+## 2026-12-08 — M5: JSON-RPC socket, CLI, plugin host
+- New `RPC` module: `JSONValue`, bidirectional `RPCPeer` (newline-delimited JSON-RPC 2.0, cancel, notifications, message size cap), owner-only `UnixSocketServer` with peer-UID check, error mapping to and from `VFSError`.
+- `ServiceAPI`: `ServiceDispatcher` (the method table) and `ServiceSocket`. The app starts the socket at launch.
+- New `dualisctl` executable: talks to the socket, or runs the core in-process when nothing answers; `serve` is the headless host.
+- New `ProviderPlugin` module: `PluginRegistry` (discovery and safety checks), `PluginProvider` (host side, child process over stdio), `PluginServer` (Swift SDK). Sample: `dualis-plugin-memory`. `VolumeRecord.Proto` gained `.plugin`.
+- `make-app.sh` bundles the CLI and the sample plugin.
+- 80 tests pass without servers (RPC 6, plugin 4, headless end to end 4 new). Checked headless and against the running app (see STATUS).
+- Decisions D27–D30. Docs: `docs/HEADLESS.md`.

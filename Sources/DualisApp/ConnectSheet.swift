@@ -16,6 +16,7 @@ struct ConnectView: View {
     // Only SSH always needs a user; FTP may be anonymous, SMB guest, and rclone signs in with its own stored tokens.
     private var canConnect: Bool { !record.host.isEmpty && (record.proto != .sftp || !record.user.isEmpty) }
     private var isRclone: Bool { record.proto == .rclone }
+    private var isPlugin: Bool { record.proto == .plugin }
 
     private var caution: String? {
         switch record.proto {
@@ -23,6 +24,7 @@ struct ConnectView: View {
         case .ftps where record.acceptUntrustedCertificate == true: return "Encrypted, but the server's identity is not checked."
         case .webdav where record.plainHTTP == true: return "Plain HTTP is not encrypted: the password and every file cross the network readable."
         case .rclone: return "Uses a remote set up with “rclone config” (S3, Google Drive, OneDrive, Dropbox, …). rclone must be installed."
+        case .plugin: return "Served by a plugin from Application Support/Dualis/Plugins. A plugin is a program that runs with your rights: install only ones you trust."
         default: return nil
         }
     }
@@ -62,16 +64,16 @@ struct ConnectView: View {
                 if proto != .sftp { record.auth = .password }
             }
             if let caution {
-                Label(caution, systemImage: isRclone ? "info.circle" : "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(isRclone ? Color.secondary : Color.orange).fixedSize(horizontal: false, vertical: true)
+                Label(caution, systemImage: isRclone || isPlugin ? "info.circle" : "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(isRclone || isPlugin ? Color.secondary : Color.orange).fixedSize(horizontal: false, vertical: true)
             }
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
-                    Text(isRclone ? "Remote" : "Host")
-                    TextField(isRclone ? "gdrive" : "server.example.net", text: $record.host)
+                    Text(isRclone ? "Remote" : isPlugin ? "Plugin" : "Host")
+                    TextField(isRclone ? "gdrive" : isPlugin ? "plugin id, e.g. memory" : "server.example.net", text: $record.host)
                     Text("Port")
-                    TextField("22", text: $portText).frame(width: 64).disabled(isRclone)
+                    TextField("22", text: $portText).frame(width: 64).disabled(isRclone || isPlugin)
                         .onChange(of: portText) { _, text in record.port = Int(text) ?? record.proto.defaultPort }
                 }
                 GridRow {

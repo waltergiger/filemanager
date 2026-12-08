@@ -2,7 +2,7 @@ import Foundation
 
 public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public enum Proto: String, Codable, CaseIterable, Sendable {
-        case sftp, smb, ftp, ftps, webdav, rclone
+        case sftp, smb, ftp, ftps, webdav, rclone, plugin
 
         public var defaultPort: Int {
             switch self {
@@ -12,7 +12,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
             // Explicit TLS on the ordinary FTP port is what servers offer today; 990 selects the old implicit mode.
             case .ftps: return 21
             case .webdav: return 443
-            case .rclone: return 0
+            case .rclone, .plugin: return 0
             }
         }
 
@@ -57,7 +57,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
     public var displayName: String { name.isEmpty ? host : name }
 
     public var url: String {
-        if proto == .rclone { return "rclone://\(host)\(path == "/" ? "" : path)" }
+        if proto == .rclone || proto == .plugin { return "\(proto.rawValue)://\(user.isEmpty ? "" : user + "@")\(host)\(path == "/" ? "" : path)" }
         let scheme = proto == .webdav ? (plainHTTP == true ? "http" : "https") : proto.rawValue
         let portPart = port == proto.defaultPort ? "" : ":\(port)"
         return "\(scheme)://\(user.isEmpty ? "" : user + "@")\(host)\(portPart)\(path == "/" ? "" : path)"
@@ -77,6 +77,7 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
         case "https", "webdav", "davs": proto = .webdav
         case "http", "dav": (proto, plain) = (.webdav, true)
         case "rclone": proto = .rclone
+        case "plugin": proto = .plugin
         default: return nil
         }
         var record = VolumeRecord(name: host, proto: proto, host: host, port: c.port ?? (plain == true ? 80 : proto.defaultPort), user: c.user ?? "",
@@ -98,6 +99,12 @@ public struct VolumeStatus: Sendable, Equatable, Identifiable {
     public var record: VolumeRecord
     public var state: VolumeState
     public var latencyMs: Int?
+
+    public init(record: VolumeRecord, state: VolumeState, latencyMs: Int? = nil) {
+        self.record = record
+        self.state = state
+        self.latencyMs = latencyMs
+    }
 
     public var id: String { record.id }
 }

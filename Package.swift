@@ -6,7 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Dualis", targets: ["DualisApp"]),
-        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations", "Tools", "PaneCore", "ServiceAPI"]),
+        .executable(name: "dualisctl", targets: ["dualisctl"]),
+        .executable(name: "dualis-plugin-memory", targets: ["dualis-plugin-memory"]),
+        .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "ProviderPlugin", "Volumes", "Operations", "Tools", "RPC", "PaneCore", "ServiceAPI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
@@ -35,13 +37,17 @@ let package = Package(
         .target(name: "ProviderArchive", dependencies: ["VFSCore", "CArchiveShim"]),
         .target(name: "ProviderRclone", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "Tools", dependencies: ["VFSCore"]),
+        .target(name: "RPC", dependencies: ["VFSCore"]),
+        .target(name: "ProviderPlugin", dependencies: ["VFSCore", "RPC"]),
+        .executableTarget(name: "dualis-plugin-memory", dependencies: ["ProviderPlugin"], path: "Sources/MemoryPlugin"),
         .target(name: "ProviderWebDAV", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "Volumes", "Operations", "Tools"]),
+        .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "ProviderPlugin", "Volumes", "Operations", "Tools", "RPC"]),
         .executableTarget(
             name: "DualisApp",
             dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .executableTarget(name: "dualisctl", dependencies: ["ServiceAPI"], path: "Sources/DualisCLI", swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "DualisKitTests", dependencies: ["DualisKit"]),
         .testTarget(name: "ProviderLocalTests", dependencies: ["ProviderLocal", "VFSCore"]),
         .testTarget(name: "OperationsTests", dependencies: ["Operations", "ProviderLocal", "VFSCore"]),
@@ -53,7 +59,9 @@ let package = Package(
         .testTarget(name: "ProviderRcloneTests", dependencies: ["ProviderRclone", "VFSCore"]),
         .testTarget(name: "ProviderArchiveTests", dependencies: ["ProviderArchive", "VFSCore"]),
         .testTarget(name: "ToolsTests", dependencies: ["Tools", "ProviderLocal", "VFSCore"]),
-        .testTarget(name: "ServiceAPITests", dependencies: ["ServiceAPI", "Volumes", "DualisKit"]),
+        .testTarget(name: "ServiceAPITests", dependencies: ["ServiceAPI", "Volumes", "DualisKit", "dualisctl", "dualis-plugin-memory"]),
+        .testTarget(name: "RPCTests", dependencies: ["RPC"]),
+        .testTarget(name: "ProviderPluginTests", dependencies: ["ProviderPlugin", "VFSCore", "dualis-plugin-memory"]),
         .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
     ]
 )
