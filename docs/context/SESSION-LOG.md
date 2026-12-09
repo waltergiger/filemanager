@@ -138,5 +138,5 @@
 - `AppSettings.rowScale` with View menu commands; table columns autosaved per pane.
 - Opening a non-local file: copy job into `~/Library/Caches/dev.dualis.app/Open/<uuid>/` (0700), file set to 0400, opened with NSWorkspace; the folder is emptied at launch.
 - Checked in the running app on scratch folders: layout with both navigations and the lit bar; click on a path part; dragging a tab to the other pane; opening a file from inside a zip (copy 0400, TextEdit started); Taller Rows. Not checked: reordering tabs within one bar, the last-tab copy, a real server (SMB/SFTP) for opening, the read-only note after the last fix, the `here` marker, column widths surviving a restart.
-- "Rows should be resizable" was read as row height (plus remembered column widths); to be confirmed with the owner.
+- "Rows should be resizable" was read as row height (plus remembered column widths); confirmed by the owner.
 - 109 tests pass. Decisions D41, D42.
