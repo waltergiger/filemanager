@@ -20,6 +20,8 @@ protocol PaneHost: AnyObject {
     func panePaste(_ pane: PaneViewController)
     func paneRename(_ item: VFSPath, to name: String)
     var cutPaths: Set<VFSPath> { get }
+    func paneTabDropped(from source: TabBarView, tab: Int, onto pane: PaneViewController, slot: Int)
+    func paneOpenRemote(_ file: VFSPath, from pane: PaneViewController)
 }
 
 final class FileTableView: NSTableView {
@@ -138,13 +140,14 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     let table = FileTableView()
     private let tabBar = TabBarView()
     private let pathBar = ColorView(Palette.bg1, bottomLine: true)
-    private let pathLabel = label(font: .systemFont(ofSize: 12), color: Palette.fg0)
+    private let crumbBar = PathBarView()
+    private let autosave: String
     private let statusBar = ColorView(Palette.bg2)
     private let statusLabel = label(font: .systemFont(ofSize: 11), color: Palette.dim)
 
     var isActivePane = false {
         didSet {
-            pathLabel.textColor = isActivePane ? Palette.fg0 : Palette.dim
+            crumbBar.active = isActivePane
             table.enumerateAvailableRowViews { row, _ in
                 (row as? CursorRowView)?.paneActive = isActivePane
                 row.needsDisplay = true
@@ -158,9 +161,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     /// Set while the volume is offline: the last known listing is shown pale and read-only.
     private(set) var pale = false
 
-    init(service: DualisService, session: PaneSession) {
+    init(service: DualisService, session: PaneSession, autosave: String) {
         self.service = service
         self.session = session
+        self.autosave = autosave
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -169,11 +173,14 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     override func loadView() {
         let root = ColorView(Palette.bg1)
 
-        pathBar.addSubview(pathLabel)
+        pathBar.addSubview(crumbBar)
         statusBar.addSubview(statusLabel)
-        // Long remote paths must truncate inside the pane rather than push the window wider.
-        pathLabel.lineBreakMode = .byTruncatingHead
-        for l in [pathLabel, statusLabel] { l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        crumbBar.onNavigate = { [weak self] crumb in
+            guard let self else { return }
+            self.view.window?.makeFirstResponder(self.table)
+            crumb.path == self.current ? self.reload() : self.navigate(to: crumb.path, select: crumb.next)
+        }
 
         let columns: [(String, String, CGFloat, SortSpec.Key?)] = [
             ("name", "Name", 220, .name), ("ext", "Ext", 56, .ext), ("size", "Size", 72, .size),
@@ -190,6 +197,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         table.dataSource = self
         table.delegate = self
+        // Column widths and order are remembered per pane.
+        table.autosaveName = autosave
+        table.autosaveTableColumns = true
         table.style = .plain
         table.backgroundColor = Palette.bg1
         table.intercellSpacing = .zero
@@ -243,9 +253,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             tabBar.widthAnchor.constraint(equalTo: stack.widthAnchor), pathBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scroll.widthAnchor.constraint(equalTo: stack.widthAnchor), statusBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
             pathBar.heightAnchor.constraint(equalToConstant: 28), statusBar.heightAnchor.constraint(equalToConstant: 24),
-            pathLabel.leadingAnchor.constraint(equalTo: pathBar.leadingAnchor, constant: 10),
-            pathLabel.trailingAnchor.constraint(lessThanOrEqualTo: pathBar.trailingAnchor, constant: -10),
-            pathLabel.centerYAnchor.constraint(equalTo: pathBar.centerYAnchor),
+            crumbBar.leadingAnchor.constraint(equalTo: pathBar.leadingAnchor, constant: 10),
+            crumbBar.trailingAnchor.constraint(equalTo: pathBar.trailingAnchor, constant: -10),
+            crumbBar.topAnchor.constraint(equalTo: pathBar.topAnchor), crumbBar.bottomAnchor.constraint(equalTo: pathBar.bottomAnchor),
             statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 10),
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: statusBar.trailingAnchor, constant: -10),
             statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
@@ -255,6 +265,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tabBar.onClose = { [weak self] in self?.closeTab($0) }
         tabBar.onTogglePin = { [weak self] in self?.togglePin($0) }
         tabBar.onNew = { [weak self] in self?.newTab() }
+        tabBar.onDropTab = { [weak self] source, index, slot in
+            guard let self else { return }
+            self.host?.paneTabDropped(from: source, tab: index, onto: self, slot: slot)
+        }
         tabBar.titleForVolume = { [weak self] id in
             guard let self else { return nil }
             if let file = VFSPath(volume: id, path: "/").archiveFile { return VFSPath(path: file).lastComponent }
@@ -276,7 +290,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func applySettings() {
         table.rowHeight = CGFloat(SettingsStore.shared.value.rowHeight)
-        pathLabel.font = Fonts.list()
+        crumbBar.font = Fonts.list()
         statusLabel.font = Fonts.ui(delta: -1.5)
         tabBar.render(session)
         rearrangeKeepingCursor()
@@ -304,7 +318,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let gen = generation
         let path = current
         let keep = name ?? cursorEntry?.name
-        pathLabel.stringValue = host?.paneLabel(for: path) ?? path.path
+        crumbBar.crumbs = PathCrumbs.crumbs(for: path, rootTitle: host?.paneLabel(for: VFSPath(volume: path.volume, path: "/")) ?? "/")
         Task { [service, sort] in
             let showHidden = SettingsStore.shared.value.showHidden
             do {
@@ -418,11 +432,22 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         } else if isLocal {
             NSWorkspace.shared.open(URL(fileURLWithPath: target.path))
         } else {
-            flash(current.archiveFile != nil ? "Inside an archive: F3 views the file, F5 unpacks it to the other pane." : "Remote file: F3 views it, F5 copies it to the other pane.")
+            host?.paneOpenRemote(target, from: self)
         }
     }
 
     // MARK: Tabs
+
+    func owns(_ bar: TabBarView) -> Bool { bar === tabBar }
+
+    /// Tabs were dragged in, out or around; the pane shows whatever is active afterwards.
+    func replaceSession(_ new: PaneSession) {
+        guard new != session else { return }
+        session = new
+        marked.removeAll()
+        tabBar.render(session)
+        reload()
+    }
 
     func newTab() {
         session.tabs.append(TabSession(volume: current.volume, path: currentPath))

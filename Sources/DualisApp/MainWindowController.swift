@@ -8,7 +8,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private(set) var panes: [PaneViewController] = []
     private var activeIndex = 0
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
-    private(set) var sidebar: SidebarView!
+    /// One navigation per pane, same index: the left one drives the left pane, the right one the right pane.
+    private(set) var sidebars: [SidebarView] = []
+    private var groupBars: [ColorView] = []
+    /// Files being fetched from a server so they can be opened: job id → where the copy lands.
+    private var pendingOpens: [UInt64: URL] = [:]
+    private var lastJobs: [JobSnapshot] = []
     private let themeToggle = ThemeToggleView()
     var cutState: (paths: Set<VFSPath>, changeCount: Int)?
 
@@ -19,7 +24,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 820),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Dualis"
-        window.minSize = NSSize(width: 900, height: 480)
+        window.minSize = NSSize(width: 1080, height: 480)
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.bg2
         window.setFrameAutosaveName("DualisMain")
@@ -48,51 +53,38 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
 
     private func build() {
         let session = loadSession()
-        panes = session.panes.map { PaneViewController(service: service, session: $0) }
+        panes = session.panes.enumerated().map { PaneViewController(service: service, session: $1, autosave: "DualisPane\($0)") }
         panes.forEach { $0.host = self }
         activeIndex = min(session.activePane, 1)
 
-        let sidebarBox = ColorView(Palette.bg1)
-        sidebar = SidebarView(service: service)
-        sidebar.onOpen = { [weak self] path, target in
-            guard let self else { return }
-            switch target {
-            case .active: break
-            case .other: self.setActive(1 - self.activeIndex)
-            case .newTab: self.activePane.newTab()
-            }
-            self.activePane.navigate(to: path)
-            self.focusActive()
-        }
-        sidebar.onDrop = { [weak self] payload, destination, move in self?.paneDropped(payload, on: destination, move: move) }
-        sidebar.onFile = { [weak self] action, path in
-            guard let self else { return }
-            switch action {
-            case .newFolder: self.promptNewFolder(in: path) { [weak self] _ in self?.panes.filter { $0.current == path }.forEach { $0.reload() } }
-            case .rename: self.promptRename(path)
-            case .copyToActivePane: self.transfer([path], to: self.activePane.current, move: false)
-            case .moveToActivePane: self.transfer([path], to: self.activePane.current, move: true)
-            case .delete(let permanent): self.confirmDelete([path], permanent: permanent)
-            }
-        }
-        sidebar.onLeave = { [weak self] in self?.focusActive() }
-        sidebar.onTerminal = { [weak self] path in
-            if path.volume != VFSPath.localVolume {
-                self?.paneOpenShell(volume: path.volume)
-            } else if !TerminalLauncher.open(path: path.path) {
-                self?.activePane.flash("No terminal app found.")
-            }
-        }
-        sidebar.onConnect = { [weak self] in self?.showConnect() }
-        sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
-        sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
-        sidebarBox.addSubview(sidebar)
+        sidebars = [makeSidebar(for: 0, stateFile: "sidebar.json"), makeSidebar(for: 1, stateFile: "sidebar-right.json")]
+        let leftBox = ColorView(Palette.bg1), rightBox = ColorView(Palette.bg1)
+        leftBox.addSubview(sidebars[0])
         let footLine = ColorView(Palette.line)
-        sidebarBox.addSubview(footLine)
-        sidebarBox.addSubview(themeToggle)
+        leftBox.addSubview(footLine)
+        leftBox.addSubview(themeToggle)
+        rightBox.addSubview(sidebars[1])
 
-        let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line)
-        let row = NSStackView(views: [sidebarBox, divider1, panes[0].view, divider2, panes[1].view])
+        // Each navigation and its pane form one block under a shared bar; the bar of the active block is lit, and
+        // a gutter keeps the two blocks apart.
+        func group(_ views: [NSView]) -> NSView {
+            let bar = ColorView(Palette.line)
+            groupBars.append(bar)
+            let inner = NSStackView(views: views)
+            inner.orientation = .horizontal
+            inner.spacing = 0
+            inner.distribution = .fill
+            let box = NSStackView(views: [bar, inner])
+            box.orientation = .vertical
+            box.spacing = 0
+            NSLayoutConstraint.activate([bar.heightAnchor.constraint(equalToConstant: 3), bar.widthAnchor.constraint(equalTo: box.widthAnchor),
+                                         inner.widthAnchor.constraint(equalTo: box.widthAnchor)])
+            views.forEach { $0.heightAnchor.constraint(equalTo: inner.heightAnchor).isActive = true }
+            return box
+        }
+        let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line), gutter = ColorView(Palette.bg0)
+        let leftGroup = group([leftBox, divider1, panes[0].view]), rightGroup = group([panes[1].view, divider2, rightBox])
+        let row = NSStackView(views: [leftGroup, gutter, rightGroup])
         row.orientation = .horizontal
         row.spacing = 0
         row.distribution = .fill
@@ -143,19 +135,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             keys.heightAnchor.constraint(equalToConstant: 34),
             keyStack.topAnchor.constraint(equalTo: keys.topAnchor, constant: 1), keyStack.bottomAnchor.constraint(equalTo: keys.bottomAnchor),
             keyStack.leadingAnchor.constraint(equalTo: keys.leadingAnchor), keyStack.trailingAnchor.constraint(equalTo: keys.trailingAnchor),
-            sidebarBox.widthAnchor.constraint(equalToConstant: 200),
+            leftBox.widthAnchor.constraint(equalToConstant: 190), rightBox.widthAnchor.constraint(equalToConstant: 190),
             divider1.widthAnchor.constraint(equalToConstant: 1), divider2.widthAnchor.constraint(equalToConstant: 1),
+            gutter.widthAnchor.constraint(equalToConstant: 6),
             panes[0].view.widthAnchor.constraint(equalTo: panes[1].view.widthAnchor),
-            sidebarBox.heightAnchor.constraint(equalTo: row.heightAnchor), divider1.heightAnchor.constraint(equalTo: row.heightAnchor),
-            divider2.heightAnchor.constraint(equalTo: row.heightAnchor),
-            panes[0].view.heightAnchor.constraint(equalTo: row.heightAnchor), panes[1].view.heightAnchor.constraint(equalTo: row.heightAnchor),
-            sidebar.topAnchor.constraint(equalTo: sidebarBox.topAnchor), sidebar.bottomAnchor.constraint(equalTo: footLine.topAnchor),
+            leftGroup.heightAnchor.constraint(equalTo: row.heightAnchor), rightGroup.heightAnchor.constraint(equalTo: row.heightAnchor),
+            gutter.heightAnchor.constraint(equalTo: row.heightAnchor),
+            sidebars[0].topAnchor.constraint(equalTo: leftBox.topAnchor), sidebars[0].bottomAnchor.constraint(equalTo: footLine.topAnchor),
             footLine.heightAnchor.constraint(equalToConstant: 1), footLine.bottomAnchor.constraint(equalTo: themeToggle.topAnchor),
-            footLine.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), footLine.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
-            themeToggle.bottomAnchor.constraint(equalTo: sidebarBox.bottomAnchor),
-            themeToggle.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), themeToggle.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: sidebarBox.leadingAnchor), sidebar.trailingAnchor.constraint(equalTo: sidebarBox.trailingAnchor),
+            footLine.leadingAnchor.constraint(equalTo: leftBox.leadingAnchor), footLine.trailingAnchor.constraint(equalTo: leftBox.trailingAnchor),
+            themeToggle.bottomAnchor.constraint(equalTo: leftBox.bottomAnchor),
+            themeToggle.leadingAnchor.constraint(equalTo: leftBox.leadingAnchor), themeToggle.trailingAnchor.constraint(equalTo: leftBox.trailingAnchor),
+            sidebars[0].leadingAnchor.constraint(equalTo: leftBox.leadingAnchor), sidebars[0].trailingAnchor.constraint(equalTo: leftBox.trailingAnchor),
+            sidebars[1].topAnchor.constraint(equalTo: rightBox.topAnchor), sidebars[1].bottomAnchor.constraint(equalTo: rightBox.bottomAnchor),
+            sidebars[1].leadingAnchor.constraint(equalTo: rightBox.leadingAnchor), sidebars[1].trailingAnchor.constraint(equalTo: rightBox.trailingAnchor),
         ])
+        // Copies fetched for opening are throwaway; whatever an earlier run left behind goes.
+        let cache = Self.openCache
+        Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: cache) }
+        syncSidebars()
         setActive(activeIndex)
         Task { @MainActor [weak self] in
             guard let updates = await self?.service.jobUpdates() else { return }
@@ -167,15 +165,126 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         }
     }
 
+    private func makeSidebar(for index: Int, stateFile: String) -> SidebarView {
+        let sidebar = SidebarView(service: service, stateFile: stateFile)
+        sidebar.onOpen = { [weak self] path, target in
+            guard let self else { return }
+            // "Open" means this sidebar's own pane, whichever pane was active before.
+            self.setActive(target == .other ? 1 - index : index)
+            if target == .newTab { self.activePane.newTab() }
+            self.activePane.navigate(to: path)
+            self.focusActive()
+        }
+        sidebar.onDrop = { [weak self] payload, destination, move in self?.paneDropped(payload, on: destination, move: move) }
+        sidebar.onFile = { [weak self] action, path in
+            guard let self else { return }
+            switch action {
+            case .newFolder: self.promptNewFolder(in: path) { [weak self] _ in self?.panes.filter { $0.current == path }.forEach { $0.reload() } }
+            case .rename: self.promptRename(path)
+            case .copyToActivePane: self.transfer([path], to: self.activePane.current, move: false)
+            case .moveToActivePane: self.transfer([path], to: self.activePane.current, move: true)
+            case .delete(let permanent): self.confirmDelete([path], permanent: permanent)
+            }
+        }
+        sidebar.onLeave = { [weak self] in
+            self?.setActive(index)
+            self?.focusActive()
+        }
+        sidebar.onTerminal = { [weak self] path in
+            if path.volume != VFSPath.localVolume {
+                self?.paneOpenShell(volume: path.volume)
+            } else if !TerminalLauncher.open(path: path.path) {
+                self?.activePane.flash("No terminal app found.")
+            }
+        }
+        sidebar.onConnect = { [weak self] in self?.showConnect() }
+        sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
+        sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
+        return sidebar
+    }
+
+    /// Each navigation marks the folder its own pane shows.
+    private func syncSidebars() {
+        for (sidebar, pane) in zip(sidebars, panes) { sidebar.here = pane.current }
+    }
+
+    // MARK: Tabs between panes
+
+    func paneTabDropped(from source: TabBarView, tab: Int, onto pane: PaneViewController, slot: Int) {
+        guard let from = panes.first(where: { $0.owns(source) }) else { return }
+        if from === pane {
+            var session = pane.session
+            TabMove.reorder(&session, from: tab, toSlot: slot)
+            pane.replaceSession(session)
+        } else {
+            var giving = from.session, taking = pane.session
+            let wasLast = giving.tabs.count == 1
+            guard TabMove.transfer(tab, from: &giving, to: &taking, slot: slot) else { return }
+            from.replaceSession(giving)
+            pane.replaceSession(taking)
+            if wasLast { pane.flash("A pane keeps its last tab, so this one was copied.") }
+        }
+        panes.firstIndex(of: pane).map(setActive)
+        focusActive()
+        syncSidebars()
+        saveSession()
+    }
+
+    // MARK: Opening files that are not on this Mac
+
+    private static let openCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dev.dualis.app/Open")
+
+    /// A file on a server or inside an archive is fetched into a private folder and that copy is opened.
+    func paneOpenRemote(_ file: VFSPath, from pane: PaneViewController) {
+        if pane.pale { return pane.flash("This volume is offline. It reconnects on its own when the server is reachable.") }
+        let folder = Self.openCache.appendingPathComponent(UUID().uuidString)
+        pane.flash("Fetching “\(file.lastComponent)” to open it…")
+        Task { @MainActor [weak self] in
+            // Owner-only: the copy may be a confidential document from a share with its own access rules.
+            let made = await Task.detached {
+                (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil
+            }.value
+            guard let self else { return }
+            guard made else { return pane.flash("Could not create a folder for the copy.") }
+            let id = await self.service.submit(JobRequest(kind: .copy, sources: [file], destination: VFSPath(path: folder.path), conflict: .overwrite))
+            self.pendingOpens[id] = folder.appendingPathComponent(file.lastComponent)
+            // A small file can be done before its id is known here.
+            if let job = self.lastJobs.first(where: { $0.id == id }), !job.isActive { self.finishOpen(job) }
+        }
+    }
+
+    private func finishOpen(_ job: JobSnapshot) {
+        guard let url = pendingOpens.removeValue(forKey: job.id) else { return }
+        let name = url.lastPathComponent
+        guard job.state == .finished, job.errors.isEmpty, job.skipped == 0 else {
+            return activePane.flash(job.state == .cancelled ? "Opening “\(name)” was cancelled." : "Could not fetch “\(name)”: \(job.errors.first ?? "nothing was copied")")
+        }
+        Task { @MainActor [weak self] in
+            // Read-only, and never executable: edits to this copy would not reach the server, so the app that opens
+            // it should say so instead of saving into a cache; and a script fetched from a share must not become
+            // runnable by a double click.
+            await Task.detached { try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: url.path) }.value
+            NSWorkspace.shared.open(url)
+            self?.activePane.flash("Opened a read-only copy of “\(name)”. Changes are not written back; copy the file to edit it.")
+        }
+    }
+
     let transfers = TransfersView()
     private var settled = Set<UInt64>()
 
     private func jobsChanged(_ jobs: [JobSnapshot]) {
         transfers.render(jobs)
+        lastJobs = jobs
         for job in jobs where !job.isActive && settled.insert(job.id).inserted {
-            let touched = Set(job.touched)
-            for pane in panes where touched.contains(pane.current) { pane.reload() }
-            sidebar.refresh(touched)
+            if pendingOpens[job.id] != nil {
+                // Fetching a copy to open it changes nothing the panes show; reloading would only wipe the note
+                // that says the copy is read-only.
+                finishOpen(job)
+            } else {
+                let touched = Set(job.touched)
+                for pane in panes where touched.contains(pane.current) { pane.reload() }
+                sidebars.forEach { $0.refresh(touched) }
+            }
             // A clean result needs no attention; anything skipped or failed stays visible until dismissed.
             if job.errors.isEmpty && job.skipped == 0 {
                 let id = job.id
@@ -191,7 +300,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private func volumesChanged(_ new: [VolumeStatus]) {
         let before = Dictionary(uniqueKeysWithValues: volumes.map { ($0.id, $0.state.isOnline) })
         volumes = new
-        sidebar.update(volumes: new)
+        sidebars.forEach { $0.update(volumes: new) }
         // Colour returns by itself: a pane on a volume whose reachability flipped is refreshed without being asked.
         for status in new where before[status.id] != status.state.isOnline {
             if case .connecting = status.state { continue }
@@ -236,7 +345,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     @objc private func settingsChanged() {
         // Deferred one turn so the new appearance is in effect before colours are resolved again.
         DispatchQueue.main.async {
-            self.sidebar.render()
+            self.sidebars.forEach { $0.render() }
             self.themeToggle.sync()
             self.panes.forEach { $0.applySettings() }
         }
@@ -245,9 +354,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     func setActive(_ index: Int) {
         activeIndex = index
         for (i, p) in panes.enumerated() { p.isActivePane = i == index }
+        for (i, bar) in groupBars.enumerated() { bar.color = i == index ? Palette.accent : Palette.line }
     }
 
-    func focusSidebar() { sidebar.focusCursor() }
+    func focusSidebar() { sidebars[activeIndex].focusCursor() }
 
     func focusActive() {
         window?.makeFirstResponder(activePane.table)
@@ -271,7 +381,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         saveSession()
     }
 
-    func paneSessionChanged() { saveSession() }
+    func paneSessionChanged() {
+        saveSession()
+        syncSidebars()
+    }
 
     // MARK: Window
 

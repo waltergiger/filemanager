@@ -117,7 +117,7 @@ extension MainWindowController {
         let folder = item.parent, old = item.lastComponent
         let failures = await service.renameItems(in: folder, [RenameProposal(oldName: old, newName: name)])
         if let first = failures.first { return activePane.flash("Rename: \(first)") }
-        sidebar.renamed(item, to: folder.appending(name))
+        sidebars.forEach { $0.renamed(item, to: folder.appending(name)) }
         for pane in panes {
             if pane.current == folder {
                 pane.reload(select: name)
@@ -170,7 +170,7 @@ extension MainWindowController {
                 do {
                     try await self.service.makeDirectory(folder.appending(name))
                     created(name)
-                    self.sidebar.refresh([folder])
+                    self.sidebars.forEach { $0.refresh([folder]) }
                 } catch {
                     self.activePane.flash("New folder: \((error as? VFSError)?.message ?? error.localizedDescription)")
                 }

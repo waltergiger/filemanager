@@ -32,7 +32,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public var rowHeight: Double { (listFontSize * 1.9).rounded() }
+    /// Row height as a multiple of the list font size.
+    public var rowScale: Double = 1.9
+    public static let rowScaleRange = 1.3...3.2
+
+    public var rowHeight: Double { (listFontSize * min(max(rowScale, Self.rowScaleRange.lowerBound), Self.rowScaleRange.upperBound)).rounded() }
 
     // Decoding field by field keeps old settings files valid when new keys are added.
     public init(from decoder: Decoder) throws {
@@ -47,6 +51,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         terminalApp = try c.decodeIfPresent(String.self, forKey: .terminalApp) ?? d.terminalApp
         showHidden = try c.decodeIfPresent(Bool.self, forKey: .showHidden) ?? d.showHidden
         controlSocket = try c.decodeIfPresent(Bool.self, forKey: .controlSocket) ?? d.controlSocket
+        rowScale = try c.decodeIfPresent(Double.self, forKey: .rowScale) ?? d.rowScale
     }
 }
 

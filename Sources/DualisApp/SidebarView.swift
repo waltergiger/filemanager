@@ -11,11 +11,17 @@ private final class RowView: NSStackView {
     var fill: NSColor? { didSet { if fill != oldValue { needsDisplay = true } } }
     /// Drawn while a drag hovers over the row and a drop would land in it.
     var ring = false { didSet { if ring != oldValue { needsDisplay = true } } }
+    /// Marks the folder the linked pane is showing.
+    var here = false { didSet { if here != oldValue { needsDisplay = true } } }
 
     override func draw(_ dirtyRect: NSRect) {
         if let fill {
             fill.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        }
+        if here {
+            Palette.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 0, y: 2, width: 3, height: bounds.height - 4), xRadius: 1.5, yRadius: 1.5).fill()
         }
         if ring {
             Palette.accent.setStroke()
@@ -118,7 +124,9 @@ final class SidebarView: NSView, NSMenuDelegate {
     private static let bundleExtensions: Set<String> = ["app", "bundle", "framework", "plugin", "kext", "photoslibrary", "xcodeproj", "lproj"]
 
     private let service: DualisService
-    private let store = Store<SidebarState>(url: SettingsStore.supportDir.appendingPathComponent("sidebar.json"))
+    private let store: Store<SidebarState>
+    /// The folder shown by the pane this sidebar belongs to.
+    var here: VFSPath? { didSet { if here != oldValue { paintCursor() } } }
     private var state: SidebarState
     private var expanded: Set<VFSPath>
     private var children: [VFSPath: [String]] = [:]
@@ -139,8 +147,9 @@ final class SidebarView: NSView, NSMenuDelegate {
     private let stack = NSStackView()
     private let scroll = NSScrollView()
 
-    init(service: DualisService) {
+    init(service: DualisService, stateFile: String = "sidebar.json") {
         self.service = service
+        store = Store<SidebarState>(url: SettingsStore.supportDir.appendingPathComponent(stateFile))
         state = store.load() ?? SidebarState()
         expanded = Set(state.expanded)
         super.init(frame: .zero)
@@ -487,6 +496,7 @@ final class SidebarView: NSView, NSMenuDelegate {
         for (i, view) in rowViews.enumerated() {
             view.fill = i == cursor ? (focused ? Palette.cursor : Palette.line) : nil
             view.ring = dropKey != nil && rows[i].path != nil && rows[i].key == dropKey
+            view.here = here != nil && rows[i].path == here
         }
     }
 

@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Show Hidden Files", #selector(toggleHidden), ".", [.command, .shift]), .separator(),
             item("Dark", #selector(themeDark)), item("Light", #selector(themeLight)), item("Match System", #selector(themeSystem)), .separator(),
             item("Bigger Text", #selector(zoomIn), "+"), item("Smaller Text", #selector(zoomOut), "-"),
+            item("Taller Rows", #selector(rowsTaller), "+", [.command, .option]), item("Shorter Rows", #selector(rowsShorter), "-", [.command, .option]),
         ])
         menu("Go", [
             item("Enclosing Folder", #selector(goParent), String(UnicodeScalar(NSUpArrowFunctionKey)!)),
@@ -136,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func themeSystem() { SettingsStore.shared.value.theme = .system }
     @objc private func zoomIn() { SettingsStore.shared.value.listFontSize = min(24, SettingsStore.shared.value.listFontSize + 1) }
     @objc private func zoomOut() { SettingsStore.shared.value.listFontSize = max(9, SettingsStore.shared.value.listFontSize - 1) }
+    @objc private func rowsTaller() { scaleRows(by: 0.15) }
+    @objc private func rowsShorter() { scaleRows(by: -0.15) }
+    private func scaleRows(by step: Double) {
+        let range = AppSettings.rowScaleRange
+        SettingsStore.shared.value.rowScale = min(range.upperBound, max(range.lowerBound, SettingsStore.shared.value.rowScale + step))
+    }
     @objc private func goParent() { main.activePane.goParent() }
     @objc private func goHome() { main.activePane.navigateLocal(FileManager.default.homeDirectoryForCurrentUser.path) }
     @objc private func otherPane() { main.paneWantsSwitch(main.activePane) }

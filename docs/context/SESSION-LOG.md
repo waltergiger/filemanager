@@ -130,3 +130,13 @@
 - Found while checking the image: the binaries load `libswiftCompatibilitySpan.dylib`, which macOS 14/15 only have inside Xcode. `make-app.sh` now copies it into the bundle; the sample plugin got the matching search path.
 - Checked: image mounts, bundle signature verifies from the image, bundled `dualisctl` runs from it. Not checked: a second Mac, macOS 14/15, the Gatekeeper path.
 - Decision D40.
+
+## 2026-12-09 — Two navigations, tab drag and drop, clickable path, row height, open from servers
+- `MainWindowController`: two `SidebarView`s, one per pane, grouped with their pane under a shared bar; `SidebarView` got a state file name and a `here` marker.
+- `TabBarView`: tabs are drag sources and the bar a drop target; rules in `PaneCore.TabMove`.
+- `PathBarView` replaces the path label; parts come from `PaneCore.PathCrumbs`.
+- `AppSettings.rowScale` with View menu commands; table columns autosaved per pane.
+- Opening a non-local file: copy job into `~/Library/Caches/dev.dualis.app/Open/<uuid>/` (0700), file set to 0400, opened with NSWorkspace; the folder is emptied at launch.
+- Checked in the running app on scratch folders: layout with both navigations and the lit bar; click on a path part; dragging a tab to the other pane; opening a file from inside a zip (copy 0400, TextEdit started); Taller Rows. Not checked: reordering tabs within one bar, the last-tab copy, a real server (SMB/SFTP) for opening, the read-only note after the last fix, the `here` marker, column widths surviving a restart.
+- "Rows should be resizable" was read as row height (plus remembered column widths); to be confirmed with the owner.
+- 109 tests pass. Decisions D41, D42.

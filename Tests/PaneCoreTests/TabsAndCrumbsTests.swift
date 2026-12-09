@@ -1,0 +1,80 @@
+import DualisKit
+import PaneCore
+import Testing
+
+@Suite struct TabsAndCrumbsTests {
+    private func pane(_ names: String..., active: Int = 0, pinned: Set<String> = []) -> PaneSession {
+        PaneSession(tabs: names.map { TabSession(path: "/" + $0, pinned: pinned.contains($0)) }, active: active)
+    }
+    private func names(_ p: PaneSession) -> [String] { p.tabs.map { String($0.path.dropFirst()) } }
+
+    @Test func reorderingKeepsTheShownTabActive() {
+        var p = pane("a", "b", "c", "d", active: 1)
+        TabMove.reorder(&p, from: 0, toSlot: 3)
+        #expect(names(p) == ["b", "c", "a", "d"])
+        #expect(p.active == 0)
+        TabMove.reorder(&p, from: 0, toSlot: 4)
+        #expect(names(p) == ["c", "a", "d", "b"])
+        #expect(p.active == 3)
+        TabMove.reorder(&p, from: 2, toSlot: 0)
+        #expect(names(p) == ["d", "c", "a", "b"])
+        #expect(p.active == 3)
+    }
+
+    @Test func droppingATabNextToItselfChangesNothing() {
+        var p = pane("a", "b", "c", active: 2)
+        let before = p
+        TabMove.reorder(&p, from: 1, toSlot: 1)
+        TabMove.reorder(&p, from: 1, toSlot: 2)
+        TabMove.reorder(&p, from: 9, toSlot: 0)
+        #expect(p == before)
+    }
+
+    @Test func aTabMovesToTheOtherPaneAndBecomesActiveThere() {
+        var left = pane("a", "b", "c", active: 2, pinned: ["b"]), right = pane("x", "y")
+        #expect(TabMove.transfer(1, from: &left, to: &right, slot: 1))
+        #expect(names(left) == ["a", "c"])
+        #expect(left.active == 1)
+        #expect(names(right) == ["x", "b", "y"])
+        #expect(right.active == 1)
+        #expect(right.tabs[1].pinned)
+    }
+
+    @Test func movingTheActiveTabAwayLeavesAValidActiveTab() {
+        var left = pane("a", "b", active: 1), right = pane("x")
+        TabMove.transfer(1, from: &left, to: &right, slot: 99)
+        #expect(names(left) == ["a"])
+        #expect(left.active == 0)
+        #expect(names(right) == ["x", "b"])
+        #expect(right.active == 1)
+    }
+
+    @Test func theLastTabIsCopiedNotTakenAndTheCopyIsNotPinned() {
+        var left = pane("a", pinned: ["a"]), right = pane("x")
+        #expect(TabMove.transfer(0, from: &left, to: &right, slot: 0))
+        #expect(names(left) == ["a"])
+        #expect(left.tabs[0].pinned)
+        #expect(names(right) == ["a", "x"])
+        #expect(!right.tabs[0].pinned)
+        #expect(!TabMove.transfer(5, from: &left, to: &right, slot: 0))
+    }
+
+    @Test func crumbsLeadFromTheRootToTheFolder() {
+        let crumbs = PathCrumbs.crumbs(for: VFSPath(volume: "nas", path: "/share/docs/2026"), rootTitle: "NAS:/")
+        #expect(crumbs.map(\.title) == ["NAS:/", "share", "docs", "2026"])
+        #expect(crumbs.map(\.path.path) == ["/", "/share", "/share/docs", "/share/docs/2026"])
+        #expect(crumbs.map(\.next) == ["share", "docs", "2026", nil])
+        #expect(crumbs.allSatisfy { $0.path.volume == "nas" })
+        #expect(PathCrumbs.crumbs(for: VFSPath(path: "/"), rootTitle: "/") == [PathCrumb(title: "/", path: VFSPath(path: "/"), next: nil)])
+    }
+
+    @Test func leadingCrumbsAreHiddenUntilTheRestFits() {
+        let w = [10.0, 40, 40, 40]
+        #expect(PathCrumbs.hiddenCount(widths: w, separator: 5, ellipsis: 12, available: 200) == 0)
+        #expect(PathCrumbs.hiddenCount(widths: w, separator: 5, ellipsis: 12, available: 145) == 0)
+        #expect(PathCrumbs.hiddenCount(widths: w, separator: 5, ellipsis: 12, available: 144) == 1)
+        #expect(PathCrumbs.hiddenCount(widths: w, separator: 5, ellipsis: 12, available: 100) == 2)
+        #expect(PathCrumbs.hiddenCount(widths: w, separator: 5, ellipsis: 12, available: 5) == 3)
+        #expect(PathCrumbs.hiddenCount(widths: [], separator: 5, ellipsis: 12, available: 5) == 0)
+    }
+}
