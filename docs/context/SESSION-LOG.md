@@ -124,3 +124,9 @@
 - Checked in the running app on scratch folders: slow second click → editor with stem selected → renamed; menu on a file and on the empty area; Cut → faded row → Paste → Move sheet → file moved. Not checked: ⌘X/⌘C/⌘V as keys, Share, paste from/to Finder, marked rows through the menu, remote volumes.
 - A system prompt (SecurityAgent) appeared after relaunching the rebuilt app; most likely the Keychain asking again because the ad-hoc signature changed. Left for the owner to answer.
 - 102 tests pass. Decisions D38, D39.
+
+## 2026-12-09 — Disk image for other Macs
+- `scripts/make-dmg.sh`: rebuilds the app, checks its signature, packs app + Applications link + first-start note into a compressed image, verifies it, prints the SHA-256.
+- Found while checking the image: the binaries load `libswiftCompatibilitySpan.dylib`, which macOS 14/15 only have inside Xcode. `make-app.sh` now copies it into the bundle; the sample plugin got the matching search path.
+- Checked: image mounts, bundle signature verifies from the image, bundled `dualisctl` runs from it. Not checked: a second Mac, macOS 14/15, the Gatekeeper path.
+- Decision D40.

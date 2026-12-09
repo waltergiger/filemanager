@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a release binary and wraps it in build/Dualis.app (unsigned, for local use).
+# Builds a release binary and wraps it in build/Dualis.app (ad-hoc signed, not notarized).
 set -eu
 cd "$(dirname "$0")/.."
 swift build -c release
@@ -20,6 +20,14 @@ cp .build/release/libAMSMB2.dylib "$APP/Contents/Frameworks/"
 # Same for the NFS client (libnfs, LGPL), built from Vendor/CNFS.
 cp .build/release/libCNFS.dylib "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Dualis"
+# Swift 6.2 code needs libswiftCompatibilitySpan. macOS 26 and later bring it along; on macOS 14 and 15 it exists only
+# inside Xcode, so without a copy in the bundle the app would not start on a Mac that has no Xcode. /usr/lib/swift
+# comes first in the search path, so newer systems keep using their own.
+SPAN=$(ls "$(dirname "$(xcrun --find swiftc)")"/../lib/swift-*/macosx/libswiftCompatibilitySpan.dylib 2>/dev/null | tail -1)
+if otool -L "$APP/Contents/MacOS/Dualis" | grep -q libswiftCompatibilitySpan; then
+  [ -n "$SPAN" ] || { echo "libswiftCompatibilitySpan.dylib not found in the toolchain" >&2; exit 1; }
+  cp "$SPAN" "$APP/Contents/Frameworks/"
+fi
 mkdir -p "$APP/Contents/Resources"
 cp design/icon/Dualis.icns "$APP/Contents/Resources/Dualis.icns"
 # The command line tool and the sample plugin travel inside the bundle; the tool links the same SMB library.
@@ -27,6 +35,7 @@ mkdir -p "$APP/Contents/SharedSupport/bin" "$APP/Contents/SharedSupport/Plugins/
 cp .build/release/dualisctl "$APP/Contents/SharedSupport/bin/dualisctl"
 install_name_tool -add_rpath @executable_path/../../Frameworks "$APP/Contents/SharedSupport/bin/dualisctl"
 cp .build/release/dualis-plugin-memory "$APP/Contents/SharedSupport/Plugins/memory/"
+install_name_tool -add_rpath @executable_path/../../../Frameworks "$APP/Contents/SharedSupport/Plugins/memory/dualis-plugin-memory"
 printf '{"id": "memory", "name": "Memory volume (sample)", "executable": "dualis-plugin-memory", "version": "1.0", "description": "Keeps files in memory until the volume is closed. Shows how a plugin is built."}\n' > "$APP/Contents/SharedSupport/Plugins/memory/plugin.json"
 # App Transport Security is opened up because a file manager connects to servers the user names, including a
 # self-signed NAS and, only when the user ticks "plain HTTP", unencrypted WebDAV. Certificate checks stay in the code.

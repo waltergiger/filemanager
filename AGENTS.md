@@ -15,7 +15,7 @@ pale state for unreachable volumes.
 - `design/canvas/` — sources of the visual design boards (mirror of the Claude design canvas).
 
 ## Build and test
-- `swift build`, `swift test`, `./scripts/make-app.sh` (creates `build/Dualis.app`).
+- `swift build`, `swift test`, `./scripts/make-app.sh` (creates `build/Dualis.app`), `./scripts/make-dmg.sh` (disk image for other Macs).
 - Targets: `DualisKit` (types) → `VFSCore` (provider protocol) → `ProviderLocal`; `ProviderSFTP`; `ProviderSMB`; `ProviderWebDAV`; `ProviderFTP` (+ `CCurlShim`); `ProviderRclone`; `ProviderNFS` (+ local package `Vendor/CNFS`, vendored libnfs); `ProviderArchive` (+ `CArchiveShim`); `Volumes` (permanent mappings, offline state machine, Keychain); `Operations` (background job engine); `Tools` (find, multi-rename, sync planner, compare, checksums); `RPC` (JSON-RPC peer, Unix socket); `ProviderPlugin` (out-of-process providers, plugin SDK) + `dualis-plugin-memory` (sample); `PaneCore` (sorting, settings, session); `ServiceAPI` (the UI's only door to the core, plus the JSON method table and socket); `dualisctl` (CLI); `DualisApp` (AppKit).
 
 ## Rules
