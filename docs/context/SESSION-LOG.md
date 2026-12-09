@@ -140,3 +140,6 @@
 - Checked in the running app on scratch folders: layout with both navigations and the lit bar; click on a path part; dragging a tab to the other pane; opening a file from inside a zip (copy 0400, TextEdit started); Taller Rows. Not checked: reordering tabs within one bar, the last-tab copy, a real server (SMB/SFTP) for opening, the read-only note after the last fix, the `here` marker, column widths surviving a restart.
 - "Rows should be resizable" was read as row height (plus remembered column widths); confirmed by the owner.
 - 109 tests pass. Decisions D41, D42.
+
+## 2026-12-09 — Version 0.9.0
+- Tagged `v0.9.0`. Since 0.8.0: pane context menu, file clipboard, rename in place; DMG script and bundled Swift compatibility library; a navigation per pane, tab drag and drop, clickable path, row height, opening files from servers and archives.
