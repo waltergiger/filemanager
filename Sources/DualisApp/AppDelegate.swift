@@ -88,6 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Open Terminal Here", #selector(terminalHere), "t", [.command, .option]),
             item("Connect to Server…", #selector(connect), "k"),
         ])
+        // Untargeted, so they reach whatever has the focus: a text field, or a file list (which cuts and pastes files).
+        menu("Edit", [
+            item("Cut", #selector(NSText.cut(_:)), "x", appTarget: true), item("Copy", #selector(NSText.copy(_:)), "c", appTarget: true),
+            item("Paste", #selector(NSText.paste(_:)), "v", appTarget: true), .separator(),
+            item("Select All", #selector(NSResponder.selectAll(_:)), "a", appTarget: true),
+        ])
         menu("View", [
             item("Refresh", #selector(refresh), "r"),
             item("Show Hidden Files", #selector(toggleHidden), ".", [.command, .shift]), .separator(),

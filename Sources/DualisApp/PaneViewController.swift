@@ -16,11 +16,56 @@ protocol PaneHost: AnyObject {
     func paneWantsSwitch(_ pane: PaneViewController)
     func paneSessionChanged()
     func paneDropped(_ payload: DragPayload, on destination: VFSPath, move: Bool)
+    func paneClipboard(_ pane: PaneViewController, cut: Bool)
+    func panePaste(_ pane: PaneViewController)
+    func paneRename(_ item: VFSPath, to name: String)
+    var cutPaths: Set<VFSPath> { get }
 }
 
 final class FileTableView: NSTableView {
     var keyHandler: ((NSEvent) -> Bool)?
     var onFocus: (() -> Void)?
+    /// Row under the pointer, or -1 for the empty area below the list.
+    var menuProvider: ((Int) -> NSMenu?)?
+    var onSlowClick: ((Int) -> Void)?
+    var onClipboard: ((Selector) -> Void)?
+
+    private var lastClick: (row: Int, time: TimeInterval)?
+    private var renameTimer: Timer?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        renameTimer?.invalidate()
+        window?.makeFirstResponder(self)
+        return menuProvider?(row(at: convert(event.locationInWindow, from: nil)))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        renameTimer?.invalidate()
+        let point = convert(event.locationInWindow, from: nil)
+        let row = self.row(at: point), column = self.column(at: point)
+        let candidate = row >= 0 && SlowClick.startsRename(
+            onCursorRow: row == selectedRow, paneHadFocus: window?.firstResponder === self,
+            onName: column >= 0 && tableColumns[column].identifier.rawValue == "name",
+            clickCount: event.clickCount, modifiers: !event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+            sinceLastClick: lastClick.flatMap { $0.row == row ? event.timestamp - $0.time : nil },
+            doubleClickInterval: NSEvent.doubleClickInterval)
+        lastClick = (row, event.timestamp)
+        super.mouseDown(with: event)
+        // super returns once the button is up or a drag has begun; a pointer that travelled was a drag, not a click.
+        guard candidate, selectedRow == row, let now = window?.mouseLocationOutsideOfEventStream else { return }
+        guard hypot(now.x - event.locationInWindow.x, now.y - event.locationInWindow.y) < 4 else { return }
+        // Waiting out the double-click interval lets a second quick click open the item instead.
+        renameTimer = Timer.scheduledTimer(withTimeInterval: NSEvent.doubleClickInterval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.selectedRow == row, self.window?.firstResponder === self else { return }
+                self.onSlowClick?(row)
+            }
+        }
+    }
+
+    @objc func cut(_ sender: Any?) { onClipboard?(#selector(cut(_:))) }
+    @objc func copy(_ sender: Any?) { onClipboard?(#selector(copy(_:))) }
+    @objc func paste(_ sender: Any?) { onClipboard?(#selector(paste(_:))) }
 
     override func keyDown(with event: NSEvent) {
         if keyHandler?(event) != true { super.keyDown(with: event) }
@@ -52,7 +97,22 @@ final class CursorRowView: NSTableRowView {
     }
 }
 
-final class PaneViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+/// A menu item that carries what it does, so a menu can be put together without a selector per entry.
+final class ActionItem: NSMenuItem {
+    private var run: (() -> Void)?
+
+    convenience init(_ title: String, key: String? = nil, enabled: Bool = true, run: @escaping () -> Void) {
+        self.init(title: title, action: #selector(fire), keyEquivalent: "")
+        self.run = run
+        target = self
+        isEnabled = enabled
+        if let key { badge = NSMenuItemBadge(string: key) }
+    }
+
+    @objc private func fire() { run?() }
+}
+
+final class PaneViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     private static let parentName = ".."
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -69,6 +129,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private var sort = SortSpec()
     private var generation = 0
     private var notice: String?
+    /// What a context-menu command acts on while it runs; nil means "marked rows, else the cursor".
+    private var menuTargets: [String]?
+    private var renameField: NSTextField?
+    private var renaming: String?
+    private var sharePicker: NSSharingServicePicker?
 
     let table = FileTableView()
     private let tabBar = TabBarView()
@@ -139,6 +204,16 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         table.setDraggingSourceOperationMask(.copy, forLocal: false)
         table.doubleAction = #selector(openCursor)
         table.keyHandler = { [weak self] in self?.handleKey($0) ?? false }
+        table.menuProvider = { [weak self] in self?.contextMenu(row: $0) }
+        table.onSlowClick = { [weak self] in self?.beginRename(row: $0) }
+        table.onClipboard = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case #selector(FileTableView.cut(_:)): self.host?.paneClipboard(self, cut: true)
+            case #selector(FileTableView.copy(_:)): self.host?.paneClipboard(self, cut: false)
+            default: self.host?.panePaste(self)
+            }
+        }
         table.onFocus = { [weak self] in
             guard let self else { return }
             self.host?.paneBecameActive(self)
@@ -146,6 +221,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
         let scroll = NSScrollView()
         scroll.documentView = table
+        // The name editor does not travel with the list, so scrolling finishes the rename first.
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endRename(commit: true, refocus: true) }
+        }
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -254,6 +334,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     private func show(_ arranged: [Entry], notice: String?, select name: String?) {
+        endRename(commit: false, refocus: renameField?.currentEditor() != nil)
         self.notice = notice
         // The top of an archive still has a way out: back to the folder the archive file is in.
         let parent = currentPath == "/" && current.archiveFile == nil ? [] : [Entry(name: Self.parentName, kind: .directory)]
@@ -293,6 +374,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     /// Marked entries if any, otherwise the entry under the cursor, as in Total Commander.
     var targetNames: [String] {
+        if let menuTargets { return menuTargets }
         if !marked.isEmpty { return entries.map(\.name).filter(marked.contains) }
         if let e = cursorEntry, e.name != Self.parentName { return [e.name] }
         return []
@@ -307,6 +389,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func clearMarks() {
         marked.removeAll()
+        refreshRows()
+    }
+
+    func refreshRows() {
         table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<entries.count), columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
         updateStatus()
     }
@@ -383,6 +469,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         case 101: openTerminal()
         case 99: host?.pane(self, wants: .view)
         case 118: host?.pane(self, wants: .edit)
+        case 120: beginRename()
+        case 97 where event.modifierFlags.contains(.shift): beginRename()
         case 96: host?.pane(self, wants: .copy)
         case 97: host?.pane(self, wants: .move)
         case 98: host?.pane(self, wants: .newFolder)
@@ -392,8 +480,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         return true
     }
 
-    func openTerminal() {
-        let folder = contextFolder
+    func openTerminal(in chosen: VFSPath? = nil) {
+        let folder = chosen ?? contextFolder
         if folder.volume != VFSPath.localVolume {
             host?.paneOpenShell(volume: folder.volume)
         } else if !TerminalLauncher.open(path: folder.path) {
@@ -411,6 +499,149 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             table.scrollRowToVisible(row + 1)
         }
         updateStatus()
+    }
+
+    // MARK: Rename in place
+
+    func beginRename(row chosen: Int? = nil) {
+        let row = chosen ?? table.selectedRow
+        guard renameField == nil, entries.indices.contains(row), entries[row].name != Self.parentName else { return }
+        if pale { return flash("This volume is offline. It reconnects on its own when the server is reachable.") }
+        if current.archiveFile != nil { return flash("Archives are read-only.") }
+        let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
+        guard column >= 0 else { return }
+        let e = entries[row]
+        table.selectRowIndexes([row], byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+        let font = Fonts.list()
+        var frame = table.frameOfCell(atColumn: column, row: row)
+        frame.origin.x += 28
+        frame.size.width -= 32
+        let height = min(frame.height, ceil(font.ascender - font.descender + font.leading) + 4)
+        frame = frame.insetBy(dx: 0, dy: (frame.height - height) / 2)
+        // The editor sits on the pane, not in the table: a table exposes only its rows to accessibility, so a field
+        // inside it would be invisible to VoiceOver and to anything else that asks what has the focus.
+        let field = NSTextField(frame: view.convert(frame, from: table))
+        field.stringValue = e.name
+        field.font = font
+        field.isBordered = false
+        field.drawsBackground = true
+        field.backgroundColor = Palette.bg0
+        field.textColor = Palette.fg0
+        field.cell?.isScrollable = true
+        field.cell?.usesSingleLineMode = true
+        field.delegate = self
+        view.addSubview(field)
+        renameField = field
+        renaming = e.name
+        view.window?.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: 0, length: SlowClick.selectionLength(name: e.name, isDirectory: e.isDirectory))
+    }
+
+    private func endRename(commit: Bool, refocus: Bool) {
+        guard let field = renameField, let old = renaming else { return }
+        // Cleared first: taking the field away ends its editing, which calls back in here.
+        renameField = nil
+        renaming = nil
+        let name = field.stringValue
+        if refocus { view.window?.makeFirstResponder(table) }
+        field.removeFromSuperview()
+        if commit { host?.paneRename(current.appending(old), to: name) }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)): endRename(commit: true, refocus: true)
+        case #selector(NSResponder.cancelOperation(_:)): endRename(commit: false, refocus: true)
+        default: return false
+        }
+        return true
+    }
+
+    /// Clicking elsewhere keeps what was typed, as Finder does.
+    func controlTextDidEndEditing(_ obj: Notification) {
+        endRename(commit: true, refocus: false)
+    }
+
+    // MARK: Context menu
+
+    private func contextMenu(row: Int) -> NSMenu? {
+        endRename(commit: true, refocus: true)
+        let onItem = entries.indices.contains(row) && entries[row].name != Self.parentName
+        if entries.indices.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
+        // A marked row stands for all marked rows; any other row is acted on alone, whatever is marked elsewhere.
+        let names: [String] = !onItem ? [] : marked.contains(entries[row].name) ? entries.map(\.name).filter(marked.contains) : [entries[row].name]
+        let here = current
+        let sources = names.map(here.appending)
+        let single = names.count == 1 ? entries[row] : nil
+        let writable = !pale && here.archiveFile == nil
+        let local = isLocal
+
+        // Host commands read `targetNames`; this pins them to what the menu was opened on for the length of the call.
+        func on(_ work: @escaping () -> Void) -> () -> Void {
+            { [weak self] in
+                guard let self else { return }
+                self.menuTargets = names
+                defer { self.menuTargets = nil }
+                work()
+            }
+        }
+        func ask(_ action: PaneAction) -> () -> Void { on { [weak self] in self.map { $0.host?.pane($0, wants: action) } } }
+
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, key: String? = nil, enabled: Bool = true, _ run: @escaping () -> Void) {
+            menu.addItem(ActionItem(title, key: key, enabled: enabled, run: run))
+        }
+
+        if onItem {
+            add("Open", key: "↩", enabled: single != nil) { [weak self] in self?.openCursor() }
+            add("View", key: "F3", enabled: single?.isDirectory == false && !pale, ask(.view))
+            add("Edit", key: "F4", enabled: single?.isDirectory == false && local, ask(.edit))
+            menu.addItem(.separator())
+            add("Cut", key: "⌘X", enabled: writable, on { [weak self] in self.map { $0.host?.paneClipboard($0, cut: true) } })
+            add("Copy", key: "⌘C", enabled: !pale, on { [weak self] in self.map { $0.host?.paneClipboard($0, cut: false) } })
+        }
+        add("Paste", key: "⌘V", enabled: writable && !DragPayload(NSPasteboard.general).isEmpty) { [weak self] in self.map { $0.host?.panePaste($0) } }
+        menu.addItem(.separator())
+        if onItem {
+            add("Copy to Other Pane…", key: "F5", enabled: !pale, ask(.copy))
+            add("Move to Other Pane…", key: "F6", enabled: writable, ask(.move))
+            menu.addItem(.separator())
+            add("Rename", key: "F2", enabled: writable && single != nil) { [weak self] in self?.beginRename(row: row) }
+        }
+        add("New Folder…", key: "F7", enabled: writable, ask(.newFolder))
+        if onItem {
+            // Remote volumes have no Trash; the confirmation says so before anything is deleted.
+            add(local ? "Move to Trash…" : "Delete…", key: "F8", enabled: writable, ask(.delete(permanent: false)))
+            if local {
+                let forever = ActionItem("Delete Permanently…", key: "⇧F8", enabled: writable, run: ask(.delete(permanent: true)))
+                forever.isAlternate = true
+                forever.keyEquivalentModifierMask = .option
+                menu.addItem(forever)
+            }
+        }
+        menu.addItem(.separator())
+        if onItem, local {
+            let picker = NSSharingServicePicker(items: sources.map { URL(fileURLWithPath: $0.path) })
+            sharePicker = picker
+            menu.addItem(picker.standardShareMenuItem)
+        }
+        let subject = sources.isEmpty ? [here] : sources
+        add(subject.count > 1 ? "Copy Paths" : "Copy Path") { [weak self] in
+            guard let self else { return }
+            let text = subject.map { $0.volume == VFSPath.localVolume ? $0.path : self.host?.paneLabel(for: $0) ?? $0.path }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text.joined(separator: "\n"), forType: .string)
+        }
+        if local {
+            add("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(subject.map { URL(fileURLWithPath: $0.path) }) }
+        }
+        let folder = single?.isDirectory == true ? here.appending(single!.name) : here
+        add("Open Terminal Here", key: "F9") { [weak self] in self?.openTerminal(in: folder) }
+        menu.addItem(.separator())
+        add("Refresh", key: "⌘R") { [weak self] in self?.reload() }
+        return menu
     }
 
     // MARK: Drag and drop
@@ -471,6 +702,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let e = entries[row]
         let isParent = e.name == Self.parentName
         let isMarked = marked.contains(e.name)
+        let cut = host?.cutPaths ?? []
         let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? FileCell ?? FileCell(id: column.identifier)
         let text: String
         var color = pale ? Palette.off : isMarked ? Palette.mark : Palette.dim
@@ -492,6 +724,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         cell.field.font = font
         cell.field.alignment = column.identifier.rawValue == "size" ? .right : .left
         cell.field.lineBreakMode = column.identifier.rawValue == "name" ? .byTruncatingMiddle : .byClipping
+        // Cut items stay where they are until pasted; they are shown faded meanwhile.
+        cell.alphaValue = !isParent && cut.contains(current.appending(e.name)) ? 0.4 : 1
         return cell
     }
 

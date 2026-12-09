@@ -43,7 +43,7 @@ extension MainWindowController {
     private static let offlineNote = "This volume is offline. It reconnects on its own when the server is reachable."
 
     /// Copy or move started from anywhere but F5/F6: checks what a pane's own state checks there, then asks.
-    func transfer(_ sources: [VFSPath], to destination: VFSPath, move: Bool) {
+    func transfer(_ sources: [VFSPath], to destination: VFSPath, move: Bool, started: @escaping () -> Void = {}) {
         if let refusal = DropRules.refusal(sources: sources, destination: destination) { return activePane.flash(refusal.message) }
         if destination.archiveFile != nil { return activePane.flash("Archives are read-only.") }
         // Same rule as F5 on a pale pane: no queue of failures against an unreachable server.
@@ -52,6 +52,79 @@ extension MainWindowController {
         let canMove = move && !sources.contains { $0.archiveFile != nil }
         confirmTransfer(move: canMove, sources: sources, destination: destination) { [weak self] in
             self?.panes.forEach { $0.clearMarks() }
+            started()
+        }
+    }
+
+    // MARK: Clipboard
+
+    /// Cut items that are still on the pasteboard. Empty as soon as anything else has been copied, here or elsewhere.
+    var cutPaths: Set<VFSPath> {
+        guard let cut = cutState, Clipboard.isMove(cutAt: cut.changeCount, now: NSPasteboard.general.changeCount) else { return [] }
+        return cut.paths
+    }
+
+    func paneClipboard(_ pane: PaneViewController, cut: Bool) {
+        let sources = pane.targetNames.map(pane.current.appending)
+        guard !sources.isEmpty else { return pane.flash("Nothing selected.") }
+        if pane.pale { return pane.flash(Self.offlineNote) }
+        if cut, pane.current.archiveFile != nil { return pane.flash("Archives are read-only.") }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.writeObjects(sources.map(DragPayload.item))
+        cutState = cut ? (Set(sources), board.changeCount) : nil
+        panes.forEach { $0.refreshRows() }
+        let what = sources.count == 1 ? "“\(sources[0].lastComponent)”" : "\(sources.count) items"
+        pane.flash(cut ? "Cut \(what) · ⌘V in the target folder moves \(sources.count == 1 ? "it" : "them")" : "Copied \(what) · ⌘V pastes")
+    }
+
+    /// Paste ends in the same confirmation sheet as F5/F6 and a drop; nothing is written before that.
+    func panePaste(_ pane: PaneViewController) {
+        let board = NSPasteboard.general
+        let payload = DragPayload(board)
+        guard !payload.isEmpty else { return pane.flash("Nothing to paste.") }
+        let move = Clipboard.isMove(cutAt: cutState?.changeCount, now: board.changeCount)
+        let destination = pane.current
+        Task { @MainActor [weak self] in
+            let sources = await payload.resolved()
+            self?.transfer(sources, to: destination, move: move) {
+                guard move, let self else { return }
+                // The cut items are about to leave their folder; a second paste must not try to move them again.
+                board.clearContents()
+                self.cutState = nil
+                self.panes.forEach { $0.refreshRows() }
+            }
+        }
+    }
+
+    /// Rename typed in place in a pane. The same checks as the Rename sheet, without the sheet.
+    func paneRename(_ item: VFSPath, to typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespaces), old = item.lastComponent, folder = item.parent
+        guard name != old else { return }
+        if let problem = FileNames.problem(name) { return activePane.flash(problem) }
+        guard !item.isRoot, item.archiveFile == nil else { return activePane.flash("This cannot be renamed.") }
+        if isOffline([item.volume]) { return activePane.flash(Self.offlineNote) }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // Renaming onto an existing name would replace that item on some servers without a word.
+            let siblings = ((try? await self.service.list(folder))?.entries ?? []).map(\.name)
+            if FileNames.clashes(name, with: siblings, renaming: old) { return self.activePane.flash("“\(name)” already exists in that folder.") }
+            await self.applyRename(item, to: name)
+        }
+    }
+
+    private func applyRename(_ item: VFSPath, to name: String) async {
+        let folder = item.parent, old = item.lastComponent
+        let failures = await service.renameItems(in: folder, [RenameProposal(oldName: old, newName: name)])
+        if let first = failures.first { return activePane.flash("Rename: \(first)") }
+        sidebar.renamed(item, to: folder.appending(name))
+        for pane in panes {
+            if pane.current == folder {
+                pane.reload(select: name)
+            } else if pane.current == item || DropRules.isInside(pane.current, item) {
+                // The pane was showing the renamed folder or something below it: follow it to the new name.
+                pane.navigate(to: VFSPath(volume: item.volume, path: folder.appending(name).path + pane.current.path.dropFirst(item.path.count)))
+            }
         }
     }
 
@@ -111,20 +184,7 @@ extension MainWindowController {
         let folder = item.parent, old = item.lastComponent
         askName(title: "Rename “\(old)”", detail: "in \(paneLabel(for: folder))", value: old, button: "Rename", siblingsOf: folder, renaming: old) { [weak self] name in
             guard name != old else { return }
-            Task { @MainActor in
-                guard let self else { return }
-                let failures = await self.service.renameItems(in: folder, [RenameProposal(oldName: old, newName: name)])
-                if let first = failures.first { return self.activePane.flash("Rename: \(first)") }
-                self.sidebar.renamed(item, to: folder.appending(name))
-                for pane in self.panes {
-                    if pane.current == folder {
-                        pane.reload(select: name)
-                    } else if pane.current == item || DropRules.isInside(pane.current, item) {
-                        // The pane was showing the renamed folder or something below it: follow it to the new name.
-                        pane.navigate(to: VFSPath(volume: item.volume, path: folder.appending(name).path + pane.current.path.dropFirst(item.path.count)))
-                    }
-                }
-            }
+            Task { @MainActor in await self?.applyRename(item, to: name) }
         }
     }
 

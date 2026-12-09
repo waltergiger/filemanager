@@ -116,3 +116,11 @@
 
 ## 2026-12-08 — Version 0.8.0
 - Tagged `v0.8.0`: sidebar file-operation keys and the theme switch since 0.7.0.
+
+## 2026-12-09 — Pane context menu, file clipboard, rename in place
+- `PaneViewController`: right-click menu built per click (`ActionItem` carries its closure); targets pinned for the length of a command so marks elsewhere are not touched.
+- Cut/copy/paste of files (new Edit menu, ⌘X/⌘C/⌘V); cut is remembered by pasteboard change count (`PaneCore.Clipboard`), paste goes through `transfer` and the usual sheet.
+- Rename in place: `SlowClick` rule in `PaneCore`, editor placed on the pane view (not inside the table, which hides it from accessibility), F2 / ⇧F6 as keys.
+- Checked in the running app on scratch folders: slow second click → editor with stem selected → renamed; menu on a file and on the empty area; Cut → faded row → Paste → Move sheet → file moved. Not checked: ⌘X/⌘C/⌘V as keys, Share, paste from/to Finder, marked rows through the menu, remote volumes.
+- A system prompt (SecurityAgent) appeared after relaunching the rebuilt app; most likely the Keychain asking again because the ad-hoc signature changed. Left for the owner to answer.
+- 102 tests pass. Decisions D38, D39.

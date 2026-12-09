@@ -10,6 +10,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
     private(set) var sidebar: SidebarView!
     private let themeToggle = ThemeToggleView()
+    var cutState: (paths: Set<VFSPath>, changeCount: Int)?
 
     var activePane: PaneViewController { panes[activeIndex] }
 
