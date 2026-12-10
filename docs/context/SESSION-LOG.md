@@ -159,3 +159,9 @@
 - Checked in the app with scratch folders: five tabs in the left pane wrap onto a second line, the right pane stays where it is. Not checked: dragging a tab onto a second line, more than two lines, the right pane.
 - Planned next (owner agreed): Windows version, way A (Swift core + WinUI front end over JSON-RPC); repo split into core/ and apps/ still to be confirmed.
 - 121 tests pass.
+
+## 2026-12-10 — Repo split for a Windows version
+- `core/` (package DualisCore), `apps/macos/` (package Dualis, depends on `../../core`), `apps/windows/` (placeholder). Scripts moved to `apps/macos/scripts/`; output stays in `build/` at the root.
+- `make-app.sh` builds the app from `apps/macos` and `dualisctl` + sample plugin from `core` (two build folders).
+- Brief for the Windows session: `docs/context/WINDOWS.md`. Decisions D45, D46.
+- On the Mac after the split: core builds, 121 tests pass, `make-app.sh` produces a signed bundle, bundled `dualisctl` runs. The rebuilt app starts and creates its socket; a `dualisctl volumes` call against it did not return within two minutes and was stopped, cause not looked into. Not done: `make-dmg.sh`, anything on Windows.

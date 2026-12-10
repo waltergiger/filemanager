@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the app and packs it into build/Dualis-<version>-<arch>.dmg for installing on other Macs.
 set -eu
-cd "$(dirname "$0")/.."
-./scripts/make-app.sh
+cd "$(dirname "$0")/../../.."
+./apps/macos/scripts/make-app.sh
 APP=build/Dualis.app
 VERSION=$(cat VERSION)
 ARCH=$(lipo -archs "$APP/Contents/MacOS/Dualis" | tr ' ' '-')

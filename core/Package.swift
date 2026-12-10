@@ -2,12 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "Dualis",
+    name: "DualisCore",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Dualis", targets: ["DualisApp"]),
         .executable(name: "dualisctl", targets: ["dualisctl"]),
         .executable(name: "dualis-plugin-memory", targets: ["dualis-plugin-memory"]),
+        // What a front end links: the service door and the pure pane rules. Nothing platform-specific to a UI lives here.
+        .library(name: "ServiceAPI", targets: ["ServiceAPI"]),
+        .library(name: "PaneCore", targets: ["PaneCore"]),
+        .library(name: "DualisKit", targets: ["DualisKit"]),
         .library(name: "DualisCore", targets: ["DualisKit", "VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "ProviderPlugin", "ProviderNFS", "Volumes", "Operations", "Tools", "RPC", "PaneCore", "ServiceAPI"]),
     ],
     dependencies: [
@@ -44,11 +47,6 @@ let package = Package(
         .executableTarget(name: "dualis-plugin-memory", dependencies: ["ProviderPlugin"], path: "Sources/MemoryPlugin"),
         .target(name: "ProviderWebDAV", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "ServiceAPI", dependencies: ["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "ProviderPlugin", "ProviderNFS", "Volumes", "Operations", "Tools", "RPC"]),
-        .executableTarget(
-            name: "DualisApp",
-            dependencies: ["ServiceAPI", "PaneCore", "DualisKit"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
-        ),
         .executableTarget(name: "dualisctl", dependencies: ["ServiceAPI"], path: "Sources/DualisCLI", swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "DualisKitTests", dependencies: ["DualisKit"]),
         .testTarget(name: "ProviderLocalTests", dependencies: ["ProviderLocal", "VFSCore"]),

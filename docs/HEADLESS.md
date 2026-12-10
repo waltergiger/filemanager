@@ -65,7 +65,7 @@ A plugin adds a volume type. It is a program in `~/Library/Application Support/D
 ```
 
 Install with `dualisctl plugin install <folder>`, map with `dualisctl volume add plugin://<id>/ --name <name>` or the ⌘K sheet (Plugin).
-The sample lives in the app bundle under `Contents/SharedSupport/Plugins/memory`; its source is `Sources/MemoryPlugin`.
+The sample lives in the app bundle under `Contents/SharedSupport/Plugins/memory`; its source is `core/Sources/MemoryPlugin`.
 
 The host starts one process per volume and speaks JSON-RPC on its standard input and output (same framing as above). Standard error goes to `plugin.log` in the plugin's folder.
 

@@ -3,3 +3,8 @@
 DerivedData/
 *.xcuserstate
 build/
+
+# Windows / .NET
+bin/
+obj/
+.vs/
