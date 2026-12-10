@@ -153,3 +153,9 @@
 - Checked in the running app with scratch folders and made-up servers: dragging a navigation divider and the gutter, both surviving a restart; hiding a column from View › Columns; the saved-server list, its star, and a click filling the fields; framed tabs. Not checked: the ✕ on hover and closing with it, the header right-click menu, renaming a volume and the star in the navigation (would have changed the owner's real volumes), an actual connect from a saved server.
 - Found on the way: the saved-server row and its star were one accessibility element, so pressing the row toggled the star; they are separate buttons now.
 - 116 tests pass. Decisions D43, D44.
+
+## 2026-12-10 — Tabs wrap onto further lines
+- The tab bar used a stack view tied to the bar's edges, so many tabs widened the pane and pushed the other one aside. Tabs are now placed by hand in rows (`PaneCore.TabFlow`, 5 tests); the bar's height follows the number of rows. The drop marker follows the row under the pointer.
+- Checked in the app with scratch folders: five tabs in the left pane wrap onto a second line, the right pane stays where it is. Not checked: dragging a tab onto a second line, more than two lines, the right pane.
+- Planned next (owner agreed): Windows version, way A (Swift core + WinUI front end over JSON-RPC); repo split into core/ and apps/ still to be confirmed.
+- 121 tests pass.

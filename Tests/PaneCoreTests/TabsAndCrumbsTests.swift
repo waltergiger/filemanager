@@ -91,3 +91,26 @@ import Testing
         #expect(SplitRules.split(left: 10, total: 0) == 0.5)
     }
 }
+
+@Suite struct TabFlowTests {
+    @Test func everythingFitsOnOneLine() {
+        #expect(TabFlow.rows(widths: [50, 50, 20], available: 200, spacing: 4) == [[0, 1, 2]])
+    }
+
+    @Test func overflowContinuesOnTheNextLine() {
+        #expect(TabFlow.rows(widths: [80, 80, 80, 80, 60], available: 200, spacing: 4) == [[0, 1], [2, 3], [4]])
+    }
+
+    @Test func exactFitStaysOnTheLine() {
+        #expect(TabFlow.rows(widths: [98, 98], available: 200, spacing: 4) == [[0, 1]])
+        #expect(TabFlow.rows(widths: [98, 99], available: 200, spacing: 4) == [[0], [1]])
+    }
+
+    @Test func tooWideItemGetsItsOwnLine() {
+        #expect(TabFlow.rows(widths: [40, 300, 40], available: 200, spacing: 4) == [[0], [1], [2]])
+    }
+
+    @Test func noItemsNoLines() {
+        #expect(TabFlow.rows(widths: [], available: 200, spacing: 4).isEmpty)
+    }
+}

@@ -144,21 +144,17 @@ final class TabBarView: ColorView {
     var onNew: (() -> Void)?
     var titleForVolume: ((String) -> String?)?
 
-    private let stack = NSStackView()
+    // Placed by hand, never by constraints to the bar's edges: many tabs must wrap onto further lines, not push the
+    // pane wider and the other pane aside.
+    private var items: [NSView] = []
+    private var rows: [[Int]] = []
+    private var height: NSLayoutConstraint!
+    private static let inset: CGFloat = 6, spacing: CGFloat = 4, rowHeight: CGFloat = 22, rowGap: CGFloat = 4
 
     init() {
         super.init(Palette.bg2, bottomLine: true)
-        stack.orientation = .horizontal
-        stack.spacing = 4
-        stack.alignment = .centerY
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 30),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        height = heightAnchor.constraint(equalToConstant: 30)
+        height.isActive = true
         marker.translatesAutoresizingMaskIntoConstraints = true
         marker.isHidden = true
         addSubview(marker)
@@ -167,18 +163,44 @@ final class TabBarView: ColorView {
 
     // MARK: Drop target
 
-    private var tabButtons: [NSView] { Array(stack.arrangedSubviews.dropLast()) }
-
-    private func slot(for info: NSDraggingInfo) -> Int {
-        let x = stack.convert(info.draggingLocation, from: nil).x
-        return tabButtons.filter { $0.frame.midX < x }.count
+    override func layout() {
+        super.layout()
+        let available = Double(max(bounds.width - 2 * Self.inset, 40))
+        let sizes = items.map { min($0.fittingSize.width, CGFloat(available)) }
+        rows = TabFlow.rows(widths: sizes.map(Double.init), available: available, spacing: Double(Self.spacing))
+        let wanted = 8 + CGFloat(max(rows.count, 1)) * Self.rowHeight + CGFloat(max(rows.count - 1, 0)) * Self.rowGap
+        for (line, row) in rows.enumerated() {
+            var x = Self.inset
+            let top = 4 + CGFloat(line) * (Self.rowHeight + Self.rowGap)
+            for i in row {
+                let y = isFlipped ? top : bounds.height - top - Self.rowHeight
+                items[i].frame = NSRect(x: x, y: y, width: sizes[i], height: Self.rowHeight)
+                x += sizes[i] + Self.spacing
+            }
+        }
+        if height.constant != wanted { height.constant = wanted }
     }
 
-    private func showMarker(at slot: Int) {
-        let buttons = tabButtons
-        guard !buttons.isEmpty else { return }
-        let edge = slot < buttons.count ? buttons[slot].frame.minX - 2 : buttons[buttons.count - 1].frame.maxX + 1
-        marker.frame = NSRect(x: convert(NSPoint(x: edge, y: 0), from: stack).x, y: 5, width: 2, height: bounds.height - 10)
+    // MARK: Drop target
+
+    /// Tabs only; the last item is the "+" button.
+    private var tabCount: Int { max(items.count - 1, 0) }
+
+    /// The gap the pointer is over, and whether it is the one after the last tab of a line (which is the same gap as
+    /// the one before the next line's first tab, but is marked where the pointer is).
+    private func slot(for info: NSDraggingInfo) -> (index: Int, afterRow: Bool) {
+        let point = convert(info.draggingLocation, from: nil)
+        let tabRows = rows.map { $0.filter { $0 < tabCount } }.filter { !$0.isEmpty }
+        func distance(_ row: [Int]) -> CGFloat { abs(items[row[0]].frame.midY - point.y) }
+        guard let row = tabRows.min(by: { distance($0) < distance($1) }) else { return (0, false) }
+        if let before = row.first(where: { items[$0].frame.midX >= point.x }) { return (before, false) }
+        return (row[row.count - 1] + 1, true)
+    }
+
+    private func showMarker(at slot: (index: Int, afterRow: Bool)) {
+        guard tabCount > 0 else { return }
+        let frame = slot.afterRow ? items[slot.index - 1].frame : items[slot.index].frame
+        marker.frame = NSRect(x: slot.afterRow ? frame.maxX + 1 : frame.minX - 3, y: frame.minY + 1, width: 2, height: frame.height - 2)
         marker.isHidden = false
     }
 
@@ -196,7 +218,7 @@ final class TabBarView: ColorView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         marker.isHidden = true
         guard let drag = Self.dragging else { return false }
-        let slot = slot(for: sender)
+        let slot = slot(for: sender).index
         // After the session has wound down: the handler rebuilds both tab bars.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -208,7 +230,8 @@ final class TabBarView: ColorView {
     required init?(coder: NSCoder) { fatalError() }
 
     func render(_ pane: PaneSession) {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        items.forEach { $0.removeFromSuperview() }
+        items = []
         for (i, tab) in pane.tabs.enumerated() {
             let name = tab.path == "/" ? (tab.volume == "local" ? "/" : titleForVolume?(tab.volume) ?? "/") : (tab.path as NSString).lastPathComponent
             let b = TabItemView(title: name, index: i, active: i == pane.active, pinned: tab.pinned, closable: pane.canClose(i), bar: self)
@@ -221,13 +244,18 @@ final class TabBarView: ColorView {
             close.target = self
             close.tag = i
             b.menu = menu
-            stack.addArrangedSubview(b)
+            items.append(b)
         }
         let plus = NSButton(title: "+", target: self, action: #selector(newTab))
         plus.isBordered = false
         plus.contentTintColor = Palette.dim
         plus.setAccessibilityLabel("New tab")
-        stack.addArrangedSubview(plus)
+        items.append(plus)
+        for item in items {
+            item.translatesAutoresizingMaskIntoConstraints = true
+            addSubview(item, positioned: .below, relativeTo: marker)
+        }
+        needsLayout = true
     }
 
     fileprivate func selectTab(_ index: Int) { onSelect?(index) }

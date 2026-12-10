@@ -121,3 +121,22 @@ public enum PathCrumbs {
         return (0..<widths.count).first { total($0) <= available } ?? widths.count - 1
     }
 }
+
+/// Where tabs go when they no longer fit in one line: they continue on the next line instead of widening the pane.
+public enum TabFlow {
+    /// The indexes of the items on each line. An item wider than the line gets a line to itself.
+    public static func rows(widths: [Double], available: Double, spacing: Double) -> [[Int]] {
+        var rows: [[Int]] = []
+        var used = 0.0
+        for (i, width) in widths.enumerated() {
+            if let last = rows.indices.last, used + spacing + width <= available {
+                rows[last].append(i)
+                used += spacing + width
+            } else {
+                rows.append([i])
+                used = width
+            }
+        }
+        return rows
+    }
+}
