@@ -11,6 +11,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     /// One navigation per pane, same index: the left one drives the left pane, the right one the right pane.
     private(set) var sidebars: [SidebarView] = []
     private var groupBars: [ColorView] = []
+    private var sidebarWidths: [NSLayoutConstraint] = []
+    private var paneSplit: NSLayoutConstraint?
+    private var dragStart: Double = 0
     /// Files being fetched from a server so they can be opened: job id → where the copy lands.
     private var pendingOpens: [UInt64: URL] = [:]
     private var lastJobs: [JobSnapshot] = []
@@ -82,7 +85,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             views.forEach { $0.heightAnchor.constraint(equalTo: inner.heightAnchor).isActive = true }
             return box
         }
-        let divider1 = ColorView(Palette.line), divider2 = ColorView(Palette.line), gutter = ColorView(Palette.bg0)
+        let divider1 = SplitHandle(Palette.bg1, line: true), divider2 = SplitHandle(Palette.bg1, line: true), gutter = SplitHandle(Palette.bg0)
+        // Each handle remembers where the drag began, so the edge follows the pointer and stops cleanly at its limits.
+        for (i, handle) in [divider1, divider2].enumerated() {
+            handle.onBegin = { [weak self] in self?.dragStart = Double(self?.sidebarWidths[i].constant ?? 0) }
+            handle.onDrag = { [weak self] dx in
+                guard let self else { return }
+                self.sidebarWidths[i].constant = CGFloat(SplitRules.sidebarWidth(self.dragStart + Double(i == 0 ? dx : -dx)))
+            }
+            handle.onReset = { [weak self] in self?.sidebarWidths[i].constant = CGFloat(SplitRules.defaultSidebar) }
+            handle.onDone = { [weak self] in self?.saveLayout() }
+        }
+        gutter.onBegin = { [weak self] in self?.dragStart = Double(self?.panes[0].view.frame.width ?? 0) }
+        gutter.onDrag = { [weak self] dx in
+            guard let self else { return }
+            let total = Double(self.panes[0].view.frame.width + self.panes[1].view.frame.width)
+            self.setSplit(SplitRules.split(left: self.dragStart + Double(dx), total: total))
+        }
+        gutter.onReset = { [weak self] in self?.setSplit(0.5) }
+        gutter.onDone = { [weak self] in self?.saveLayout() }
         let leftGroup = group([leftBox, divider1, panes[0].view]), rightGroup = group([panes[1].view, divider2, rightBox])
         let row = NSStackView(views: [leftGroup, gutter, rightGroup])
         row.orientation = .horizontal
@@ -135,10 +156,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             keys.heightAnchor.constraint(equalToConstant: 34),
             keyStack.topAnchor.constraint(equalTo: keys.topAnchor, constant: 1), keyStack.bottomAnchor.constraint(equalTo: keys.bottomAnchor),
             keyStack.leadingAnchor.constraint(equalTo: keys.leadingAnchor), keyStack.trailingAnchor.constraint(equalTo: keys.trailingAnchor),
-            leftBox.widthAnchor.constraint(equalToConstant: 190), rightBox.widthAnchor.constraint(equalToConstant: 190),
-            divider1.widthAnchor.constraint(equalToConstant: 1), divider2.widthAnchor.constraint(equalToConstant: 1),
-            gutter.widthAnchor.constraint(equalToConstant: 6),
-            panes[0].view.widthAnchor.constraint(equalTo: panes[1].view.widthAnchor),
+            divider1.widthAnchor.constraint(equalToConstant: 5), divider2.widthAnchor.constraint(equalToConstant: 5),
+            gutter.widthAnchor.constraint(equalToConstant: 7),
+            panes[0].view.widthAnchor.constraint(greaterThanOrEqualToConstant: 220), panes[1].view.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
             leftGroup.heightAnchor.constraint(equalTo: row.heightAnchor), rightGroup.heightAnchor.constraint(equalTo: row.heightAnchor),
             gutter.heightAnchor.constraint(equalTo: row.heightAnchor),
             sidebars[0].topAnchor.constraint(equalTo: leftBox.topAnchor), sidebars[0].bottomAnchor.constraint(equalTo: footLine.topAnchor),
@@ -150,6 +170,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             sidebars[1].topAnchor.constraint(equalTo: rightBox.topAnchor), sidebars[1].bottomAnchor.constraint(equalTo: rightBox.bottomAnchor),
             sidebars[1].leadingAnchor.constraint(equalTo: rightBox.leadingAnchor), sidebars[1].trailingAnchor.constraint(equalTo: rightBox.trailingAnchor),
         ])
+        let defaults = UserDefaults.standard
+        sidebarWidths = [leftBox, rightBox].enumerated().map { i, box in
+            let saved = defaults.object(forKey: "DualisSidebarWidth\(i)") as? Double ?? SplitRules.defaultSidebar
+            let c = box.widthAnchor.constraint(equalToConstant: CGFloat(SplitRules.sidebarWidth(saved)))
+            // Below "required": in a narrow window the panes keep their minimum and the navigations give way.
+            c.priority = .defaultHigh
+            c.isActive = true
+            return c
+        }
+        setSplit(defaults.object(forKey: "DualisPaneSplit") as? Double ?? 0.5)
         // Copies fetched for opening are throwaway; whatever an earlier run left behind goes.
         let cache = Self.openCache
         Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: cache) }
@@ -200,7 +230,50 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         sidebar.onConnect = { [weak self] in self?.showConnect() }
         sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
         sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
+        sidebar.onRename = { [weak self] status in self?.promptVolumeName(status) }
         return sidebar
+    }
+
+    private var split = 0.5
+
+    private func setSplit(_ share: Double) {
+        split = min(max(share, SplitRules.splitRange.lowerBound), SplitRules.splitRange.upperBound)
+        paneSplit?.isActive = false
+        // A multiplier cannot be changed on a live constraint, so the constraint is replaced.
+        let c = panes[0].view.widthAnchor.constraint(equalTo: panes[1].view.widthAnchor, multiplier: CGFloat(split / (1 - split)))
+        c.priority = .defaultHigh
+        c.isActive = true
+        paneSplit = c
+    }
+
+    private func saveLayout() {
+        for (i, c) in sidebarWidths.enumerated() { UserDefaults.standard.set(Double(c.constant), forKey: "DualisSidebarWidth\(i)") }
+        UserDefaults.standard.set(split, forKey: "DualisPaneSplit")
+    }
+
+    /// A name of the user's own for a network volume. Only the label changes; the connection is not touched.
+    private func promptVolumeName(_ status: VolumeStatus) {
+        guard let window else { return }
+        let record = status.record
+        let alert = NSAlert()
+        alert.messageText = "Name for “\(record.displayName)”"
+        alert.informativeText = "\(record.url)\nA name of your own is marked with * in the navigation. Leave the field empty to show the server's address again."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = record.host
+        field.stringValue = record.hasCustomName ? record.name : ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            defer { self?.focusActive() }
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+            Task {
+                await self.service.renameVolume(record.id, to: name)
+                await ServerHistoryStore.update { $0.rename(record.id, to: name) }
+            }
+        }
     }
 
     /// Each navigation marks the folder its own pane shows.

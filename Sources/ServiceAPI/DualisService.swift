@@ -15,6 +15,7 @@ import VFSCore
 import Volumes
 
 @_exported import struct Volumes.VolumeRecord
+@_exported import struct Volumes.ServerHistory
 @_exported import enum Volumes.VolumeState
 @_exported import struct Volumes.VolumeStatus
 
@@ -50,6 +51,7 @@ public protocol DualisService: Sendable {
     func volumeUpdates() async -> AsyncStream<[VolumeStatus]>
     func addVolume(_ record: VolumeRecord, secret: String?) async
     func removeVolume(_ id: String) async
+    func renameVolume(_ id: String, to name: String) async
     func retryVolume(_ id: String) async
     func testVolume(_ record: VolumeRecord, secret: String?) async -> (VolumeState, String?)
     func stat(_ path: VFSPath) async throws -> Entry
@@ -144,6 +146,7 @@ public final class InProcessService: DualisService {
     public func volumeUpdates() async -> AsyncStream<[VolumeStatus]> { await volumes.updates() }
     public func addVolume(_ record: VolumeRecord, secret: String?) async { await volumes.add(record, secret: secret) }
     public func removeVolume(_ id: String) async { await volumes.remove(id) }
+    public func renameVolume(_ id: String, to name: String) async { await volumes.rename(id, to: name) }
     public func retryVolume(_ id: String) async { await volumes.retry(id) }
     public func testVolume(_ record: VolumeRecord, secret: String?) async -> (VolumeState, String?) { await volumes.test(record, secret: secret) }
 

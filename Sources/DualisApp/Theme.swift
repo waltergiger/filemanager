@@ -118,3 +118,42 @@ final class SettingsStore: ObservableObject {
         value = store.load() ?? AppSettings()
     }
 }
+
+/// A divider that can be dragged sideways. Double-click puts it back.
+final class SplitHandle: ColorView {
+    var onBegin: () -> Void = {}
+    /// Distance from where the drag began; positive is to the right.
+    var onDrag: (CGFloat) -> Void = { _ in }
+    var onDone: () -> Void = {}
+    var onReset: () -> Void = {}
+
+    init(_ color: NSColor, line: Bool = false) {
+        super.init(color)
+        setAccessibilityRole(.splitter)
+        guard line else { return }
+        let rule = ColorView(Palette.line)
+        addSubview(rule)
+        NSLayoutConstraint.activate([rule.widthAnchor.constraint(equalToConstant: 1), rule.centerXAnchor.constraint(equalTo: centerXAnchor),
+                                     rule.topAnchor.constraint(equalTo: topAnchor), rule.bottomAnchor.constraint(equalTo: bottomAnchor)])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 {
+            onReset()
+            return onDone()
+        }
+        let start = event.locationInWindow.x
+        onBegin()
+        while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+            if next.type == .leftMouseUp { break }
+            onDrag(next.locationInWindow.x - start)
+        }
+        onDone()
+    }
+}

@@ -1,22 +1,112 @@
 import AppKit
 import PaneCore
 
-/// A tab that can be dragged. NSButton tracks the mouse itself and would never let a drag start, so the tab follows
-/// the mouse here: released in place it is a click, moved away it becomes a drag.
-private final class TabButton: NSButton, NSDraggingSource {
-    weak var bar: TabBarView?
+/// One tab: a framed chip with its title, a pin when permanent, and a close button that appears under the pointer.
+/// It follows the mouse itself: released in place it is a click, moved away it becomes a drag.
+private final class TabItemView: NSView, NSDraggingSource {
+    private weak var bar: TabBarView?
+    private let index: Int
+    private let active: Bool
+    private let closable: Bool
+    private let close = NSButton()
+    private var tracking: NSTrackingArea?
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            close.alphaValue = hovering && closable ? 1 : 0
+            needsDisplay = true
+        }
+    }
+
+    init(title: String, index: Int, active: Bool, pinned: Bool, closable: Bool, bar: TabBarView) {
+        self.index = index
+        self.active = active
+        self.closable = closable
+        self.bar = bar
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let label = NSTextField(labelWithString: title)
+        label.font = Fonts.ui(active ? .semibold : .regular, delta: -1)
+        label.textColor = active ? Palette.fg0 : Palette.dim
+        label.lineBreakMode = .byTruncatingMiddle
+        var parts: [NSView] = []
+        if pinned {
+            let pin = NSImageView(image: NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned tab")?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .regular)) ?? NSImage())
+            pin.contentTintColor = active ? Palette.fg0 : Palette.dim
+            parts.append(pin)
+        }
+        parts.append(label)
+        if closable {
+            close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")?.withSymbolConfiguration(.init(pointSize: 8, weight: .bold))
+            close.isBordered = false
+            close.contentTintColor = Palette.dim
+            close.target = self
+            close.action = #selector(closePressed)
+            close.toolTip = "Close tab"
+            close.alphaValue = 0
+            parts.append(close)
+        }
+        let stack = NSStackView(views: parts)
+        stack.orientation = .horizontal
+        stack.spacing = 5
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 22),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9), stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: closable ? -6 : -9),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 180),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+        (active ? Palette.bg1 : hovering ? Palette.bg3 : Palette.bg2).setFill()
+        path.fill()
+        (active ? Palette.accent : Palette.line).setStroke()
+        path.stroke()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        tracking.map(removeTrackingArea)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    // An invisible close button must not swallow the click that selects the tab.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit === close && close.alphaValue > 0 ? close : self
+    }
+
+    @objc private func closePressed() { bar?.closeTab(index) }
+    override func accessibilityPerformPress() -> Bool {
+        bar?.selectTab(index)
+        return true
+    }
 
     override func mouseDown(with event: NSEvent) {
-        guard let window, let bar else { return super.mouseDown(with: event) }
+        guard let window, let bar else { return }
         let start = event.locationInWindow
         while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
             if next.type == .leftMouseUp {
-                if bounds.contains(convert(next.locationInWindow, from: nil)) { sendAction(action, to: target) }
+                if bounds.contains(convert(next.locationInWindow, from: nil)) { bar.selectTab(index) }
                 return
             }
             guard hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) > 4 else { continue }
             let board = NSPasteboardItem()
-            board.setString(String(tag), forType: TabBarView.dragType)
+            board.setString(String(index), forType: TabBarView.dragType)
             let item = NSDraggingItem(pasteboardWriter: board)
             let image = NSImage(size: bounds.size)
             if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
@@ -24,8 +114,8 @@ private final class TabButton: NSButton, NSDraggingSource {
                 image.addRepresentation(rep)
             }
             item.setDraggingFrame(bounds, contents: image)
-            // Held until the session is over: the drop redraws the bar, which would otherwise free this button mid-drag.
-            TabBarView.dragging = (bar, tag, self)
+            // Held until the session is over: the drop redraws the bar, which would otherwise free this tab mid-drag.
+            TabBarView.dragging = (bar, index, self)
             beginDraggingSession(with: [item], event: event, source: self)
             return
         }
@@ -43,7 +133,7 @@ private final class TabButton: NSButton, NSDraggingSource {
 
 final class TabBarView: ColorView {
     static let dragType = NSPasteboard.PasteboardType("dev.dualis.tab")
-    fileprivate static var dragging: (bar: TabBarView, index: Int, button: NSButton)?
+    fileprivate static var dragging: (bar: TabBarView, index: Int, tab: NSView)?
 
     /// A tab of `source` (which may be this bar) was dropped into the gap `slot` of this bar.
     var onDropTab: ((_ source: TabBarView, _ index: Int, _ slot: Int) -> Void)?
@@ -59,7 +149,7 @@ final class TabBarView: ColorView {
     init() {
         super.init(Palette.bg2, bottomLine: true)
         stack.orientation = .horizontal
-        stack.spacing = 2
+        stack.spacing = 4
         stack.alignment = .centerY
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -121,22 +211,8 @@ final class TabBarView: ColorView {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (i, tab) in pane.tabs.enumerated() {
             let name = tab.path == "/" ? (tab.volume == "local" ? "/" : titleForVolume?(tab.volume) ?? "/") : (tab.path as NSString).lastPathComponent
-            let b = TabButton(title: name, target: self, action: #selector(select(_:)))
-            b.bar = self
-            b.tag = i
-            b.isBordered = false
-            b.font = Fonts.ui(i == pane.active ? .semibold : .regular, delta: -1)
-            b.contentTintColor = i == pane.active ? Palette.fg0 : Palette.dim
-            if tab.pinned {
-                b.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned tab")?
-                    .withSymbolConfiguration(.init(pointSize: 9, weight: .regular))
-                b.imagePosition = .imageLeading
-            }
+            let b = TabItemView(title: name, index: i, active: i == pane.active, pinned: tab.pinned, closable: pane.canClose(i), bar: self)
             b.toolTip = tab.path
-            b.wantsLayer = true
-            b.layer?.cornerRadius = 5
-            let fill = i == pane.active ? Palette.bg1 : NSColor.clear
-            NSApp.effectiveAppearance.performAsCurrentDrawingAppearance { b.layer?.backgroundColor = fill.cgColor }
             let menu = NSMenu()
             let pin = menu.addItem(withTitle: tab.pinned ? "Unpin Tab" : "Pin Tab Permanently", action: #selector(togglePin(_:)), keyEquivalent: "")
             pin.target = self
@@ -154,7 +230,8 @@ final class TabBarView: ColorView {
         stack.addArrangedSubview(plus)
     }
 
-    @objc private func select(_ sender: NSButton) { onSelect?(sender.tag) }
+    fileprivate func selectTab(_ index: Int) { onSelect?(index) }
+    fileprivate func closeTab(_ index: Int) { onClose?(index) }
     @objc private func togglePin(_ sender: NSMenuItem) { onTogglePin?(sender.tag) }
     @objc private func close(_ sender: NSMenuItem) { onClose?(sender.tag) }
     @objc private func newTab() { onNew?() }

@@ -59,6 +59,9 @@ public struct VolumeRecord: Codable, Sendable, Hashable, Identifiable {
 
     public var displayName: String { name.isEmpty ? host : name }
 
+    /// True when the user gave the volume a name of their own instead of the server's address.
+    public var hasCustomName: Bool { !name.isEmpty && name != host }
+
     public var url: String {
         if proto == .rclone || proto == .plugin { return "\(proto.rawValue)://\(user.isEmpty ? "" : user + "@")\(host)\(path == "/" ? "" : path)" }
         let scheme = proto == .webdav ? (plainHTTP == true ? "http" : "https") : proto.rawValue

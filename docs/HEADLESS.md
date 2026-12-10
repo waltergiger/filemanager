@@ -38,6 +38,7 @@ Cancel a running request with the notification `$/cancel {"id": <request id>}`; 
 | `volumes.list` | — | `id`, `name`, `protocol`, `url`, `state`, `detail`, `latencyMs` |
 | `volumes.add` · `volumes.test` | `url`, `name`, `secret`, `keyPath`, `passwordAuth`, `requireEncryption`, `nfsVersion` (3 or 4), `plainHTTP`, `acceptUntrustedCertificate` | volume status (`fingerprint` for test) |
 | `volumes.remove` · `volumes.retry` | `volume` | true · status |
+| `volumes.rename` | `volume`, `name` (empty = back to the host name) | status |
 | `jobs.submit` | `kind` copy/move/trash/delete, `sources[]`, `destination`, `conflict` skip/overwrite/keepBoth | `id` |
 | `jobs.list` · `jobs.wait` | — · `id` or `ids[]` | job snapshots (wait returns when all have ended) |
 | `jobs.pause` · `.resume` · `.cancel` · `.dismiss` | `id` | true |

@@ -69,6 +69,23 @@ public enum TabMove {
     }
 }
 
+/// Limits for the dividers the user can drag.
+public enum SplitRules {
+    public static let sidebarRange = 120.0...460.0
+    public static let defaultSidebar = 190.0
+    /// Share of the left pane in the width both panes have together.
+    public static let splitRange = 0.2...0.8
+
+    public static func sidebarWidth(_ proposed: Double) -> Double {
+        proposed.isFinite ? min(max(proposed, sidebarRange.lowerBound), sidebarRange.upperBound) : defaultSidebar
+    }
+
+    public static func split(left: Double, total: Double) -> Double {
+        guard total > 0, left.isFinite else { return 0.5 }
+        return min(max(left / total, splitRange.lowerBound), splitRange.upperBound)
+    }
+}
+
 /// The path line of a pane as clickable parts: the volume's root, then one part per folder.
 public struct PathCrumb: Equatable, Sendable {
     public var title: String

@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-10_
 
 - **Version:** 0.9.0 (file `VERSION`; tag `v0.9.0`). The build number is the commit count.
 - **Phase:** M0–M5 implemented, except Finder exposure (D30); NFS added afterwards (D32). All roadmap milestones are done; what is left are the known gaps and the unchecked items below.
@@ -36,12 +36,17 @@ _Last updated: 2026-12-09_
 - **Works (clickable path):** every part of the path line is a link to that folder; going up puts the cursor on the folder one came from. Long paths lose their front ("…/").
 - **Works (row height, column widths):** View › Taller Rows / Shorter Rows (⌥⌘+ / ⌥⌘−), kept in settings as `rowScale`; column widths and order are remembered per pane.
 - **Works (opening files that are not local):** double click, Return or Open in the menu on a file on a server or inside an archive fetches it as a background job into a private cache folder and opens that copy with the default app. The copy is read-only (D42); the status line says so. Local files open directly as before.
+- **Works (draggable dividers):** the line between each navigation and its pane, and the gutter between the two blocks, can be dragged (double-click resets); navigations 120–460 pt, pane split 20–80 %. Kept in the app's defaults like the window frame.
+- **Works (framed tabs):** every tab is a framed chip, the active one with the accent colour; a close ✕ appears under the pointer on tabs that may be closed (not on pinned tabs or a pane's last tab).
+- **Works (column choice):** right-click on the column header, or View › Columns for the active pane: Ext, Size, Modified and Attr can be hidden per pane; Name always stays.
+- **Works (connect sheet, saved servers):** below the fields: favourites, then the five servers connected last. A click fills the fields (and keeps the volume's id, so connecting again updates the volume instead of adding a second one); the star keeps a server permanently; right-click forgets it. Stored in `servers.json` without any secret.
+- **Works (own names for network volumes):** Rename Volume… in a volume's menu (or the Name field when connecting, or `volumes.rename`); a volume with a name of its own is shown with ` *`, the address stays in the tooltip. An empty name goes back to the host.
 - **Theme switch:** sun · switch · moon at the foot of the sidebar; writes the same setting as Settings and the View menu.
 - **About Dualis** (Dualis menu): name, short description, version with build and commit, date of that commit, author. Version comes from `VERSION`; build, commit, date and author (git `user.name`) are written into Info.plist by `make-app.sh`.
 - **Distribution:** `scripts/make-dmg.sh` builds `build/Dualis-<version>-arm64.dmg` (app, Applications link, first-start note). Ad-hoc signed, not notarized (D40): Gatekeeper asks once per Mac. The bundle carries `libswiftCompatibilitySpan.dylib` so it can start on macOS 14/15 without Xcode. Not tried on a second Mac yet, nor on macOS 14/15.
 - **App icon:** own design (two panes and a copy arrow), drawn by `scripts/make-icon.swift`, packed by `scripts/make-icon.sh` into `design/icon/Dualis.icns`.
 - **Measured:** 100 000 local entries listed in 75 ms (debug build).
-- **Tests:** 109 passing without any server (the server-backed suites are skipped); the NFS suite (4 tests) passed against nfs-ganesha for v3 and v4; the other server-backed suites were not re-run since M3 (SFTP's 3 additionally need the sshd recipe). Every server-backed suite is skipped without its environment variables; ENVIRONMENT.md lists the variables and the throwaway containers. Archive, listing-parser and URL-parsing tests need nothing.
+- **Tests:** 116 passing without any server (the server-backed suites are skipped); the NFS suite (4 tests) passed against nfs-ganesha for v3 and v4; the other server-backed suites were not re-run since M3 (SFTP's 3 additionally need the sshd recipe). Every server-backed suite is skipped without its environment variables; ENVIRONMENT.md lists the variables and the throwaway containers. Archive, listing-parser and URL-parsing tests need nothing.
 - **Checked in the running app (M2):** live volume shows a green dot and lists over SFTP; unreachable volume shows pale without any dialog; stopping the server turns volume and pane pale; restarting it brings both back without user action; remote tab is restored after an app restart; ⌘K sheet renders.
 - **Checked in the running app (SMB):** pasted `smb://` URL fills the sheet including a non-default port; the bundled SMB library loads; "Test connection" against a Samba container without a password reports "Sign-in was rejected".
 - **Checked in the running app (M3):** six-protocol connect sheet (FTP warning, rclone layout); entering a zip, walking its folders, tab and path labels.

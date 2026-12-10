@@ -2,7 +2,7 @@ import AppKit
 import PaneCore
 import ServiceAPI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var main: MainWindowController!
     private var socket: ServiceSocket?
 
@@ -100,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Dark", #selector(themeDark)), item("Light", #selector(themeLight)), item("Match System", #selector(themeSystem)), .separator(),
             item("Bigger Text", #selector(zoomIn), "+"), item("Smaller Text", #selector(zoomOut), "-"),
             item("Taller Rows", #selector(rowsTaller), "+", [.command, .option]), item("Shorter Rows", #selector(rowsShorter), "-", [.command, .option]),
+            columnsItem(),
         ])
         menu("Go", [
             item("Enclosing Folder", #selector(goParent), String(UnicodeScalar(NSUpArrowFunctionKey)!)),
@@ -137,6 +138,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func themeSystem() { SettingsStore.shared.value.theme = .system }
     @objc private func zoomIn() { SettingsStore.shared.value.listFontSize = min(24, SettingsStore.shared.value.listFontSize + 1) }
     @objc private func zoomOut() { SettingsStore.shared.value.listFontSize = max(9, SettingsStore.shared.value.listFontSize - 1) }
+    /// Columns of the active pane; filled each time it opens because the two panes can differ.
+    private func columnsItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Columns", action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: "Columns")
+        menu.delegate = self
+        item.submenu = menu
+        return item
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { main.activePane.fillColumnsMenu(menu) }
+
     @objc private func rowsTaller() { scaleRows(by: 0.15) }
     @objc private func rowsShorter() { scaleRows(by: -0.15) }
     private func scaleRows(by step: Double) {

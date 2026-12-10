@@ -98,6 +98,14 @@ public actor VolumeManager {
         probe(record.id)
     }
 
+    /// Only the label changes; the connection stays as it is. An empty name goes back to the server's address.
+    public func rename(_ id: String, to name: String) {
+        guard slots[id] != nil else { return }
+        slots[id]?.record.name = name.trimmingCharacters(in: .whitespaces)
+        save()
+        publish()
+    }
+
     public func remove(_ id: String) async {
         guard let slot = slots[id] else { return }
         slot.retry?.cancel()

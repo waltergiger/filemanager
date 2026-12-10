@@ -161,7 +161,7 @@ public actor ServiceDispatcher {
 
     public static let methods = [
         "core.info", "fs.list", "fs.stat", "fs.mkdir", "fs.head",
-        "volumes.list", "volumes.add", "volumes.remove", "volumes.retry", "volumes.test",
+        "volumes.list", "volumes.add", "volumes.remove", "volumes.rename", "volumes.retry", "volumes.test",
         "jobs.submit", "jobs.list", "jobs.wait", "jobs.pause", "jobs.resume", "jobs.cancel", "jobs.dismiss",
         "tools.find", "tools.checksum", "tools.compare", "tools.sync.scan", "tools.sync.apply", "tools.rename.plan", "tools.rename.apply",
         "plugins.list", "events.subscribe",
@@ -209,6 +209,11 @@ public actor ServiceDispatcher {
         case "volumes.remove":
             await service.removeVolume(try volumeID(params["volume"].string ?? ""))
             return true
+        case "volumes.rename":
+            let id = try volumeID(params["volume"].string ?? "")
+            await service.renameVolume(id, to: params["name"].string ?? "")
+            try await Task.sleep(for: .milliseconds(100))
+            return volumes.first { $0.record.id == id }.map(json) ?? nil
         case "volumes.retry":
             let id = try volumeID(params["volume"].string ?? "")
             await service.retryVolume(id)

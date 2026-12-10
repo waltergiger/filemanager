@@ -1,10 +1,42 @@
 import AppKit
 import ServiceAPI
+import PaneCore
 import SwiftUI
+
+/// The servers the connect sheet offers again, in `servers.json` next to the other settings. It holds addresses and
+/// user names only, the same data as `volumes.json`; passwords never leave the Keychain. Reading and writing happen
+/// off the main thread, one at a time.
+actor ServerHistoryStore {
+    static let shared = ServerHistoryStore()
+    private let store = Store<ServerHistory>(url: SettingsStore.supportDir.appendingPathComponent("servers.json"))
+    private var cached: ServerHistory?
+
+    func load() -> ServerHistory {
+        if let cached { return cached }
+        let loaded = store.load() ?? ServerHistory()
+        cached = loaded
+        return loaded
+    }
+
+    @discardableResult
+    func change(_ edit: @Sendable (inout ServerHistory) -> Void) -> ServerHistory {
+        var history = load()
+        edit(&history)
+        cached = history
+        try? store.save(history)
+        return history
+    }
+
+    static func update(_ edit: @escaping @Sendable (inout ServerHistory) -> Void) async {
+        await shared.change(edit)
+    }
+}
 
 struct ConnectView: View {
     let service: DualisService
     let onDone: (VolumeRecord?) -> Void
+    @State var history: ServerHistory
+    @State private var picked: String?
 
     @State private var url = ""
     @State private var record = VolumeRecord(keyPath: "~/.ssh/id_ed25519")
@@ -136,6 +168,8 @@ struct ConnectView: View {
             Text("Stays in the sidebar permanently and reconnects on every launch. If the server is unreachable it is only shown pale. The secret is stored in the macOS Keychain, never in a file.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
+            if !history.entries.isEmpty { savedServers }
+
             if let result {
                 Label(result.text, systemImage: result.ok ? "checkmark.circle.fill" : "circle")
                     .font(.callout).foregroundStyle(result.ok ? Color.green : Color.secondary)
@@ -150,6 +184,58 @@ struct ConnectView: View {
         }
         .padding(20)
         .frame(width: 560)
+    }
+
+    private var savedServers: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider()
+            Text("Favourites and recent servers").font(.caption).foregroundStyle(.secondary)
+            ForEach(history.favorites + history.recents) { entry in
+                HStack(spacing: 8) {
+                    Button { change { $0.toggleFavorite(entry.id) } } label: {
+                        Image(systemName: entry.favorite ? "star.fill" : "star").foregroundStyle(entry.favorite ? Color.yellow : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(entry.favorite ? "Remove from favourites" : "Keep as favourite")
+                    .accessibilityLabel(entry.favorite ? "Remove from favourites" : "Keep as favourite")
+                    // The star and the row are two separate buttons, also for VoiceOver: choosing a server must
+                    // never change its favourite mark.
+                    Button { fill(entry) } label: {
+                        HStack(spacing: 8) {
+                            Text(entry.record.proto.rawValue.uppercased())
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Color.secondary.opacity(0.18), in: Capsule())
+                            Text(entry.record.displayName + (entry.record.hasCustomName ? " *" : "")).lineLimit(1)
+                            Text(entry.record.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Use \(entry.record.displayName), \(entry.record.url)")
+                }
+                .padding(.vertical, 3).padding(.horizontal, 6)
+                .background(picked == entry.id ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                .contextMenu { Button("Forget This Server") { change { $0.forget(entry.id) } } }
+            }
+            Text("Click one to fill the fields above. Its password is taken from the Keychain while the volume is still in the navigation; otherwise type it again.")
+                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Keeps the volume's id, so connecting again updates the existing volume instead of adding a second one.
+    private func fill(_ entry: ServerHistory.Entry) {
+        url = ""
+        record = entry.record
+        portText = String(entry.record.port)
+        secret = ""
+        result = nil
+        picked = entry.id
+    }
+
+    private func change(_ edit: @escaping @Sendable (inout ServerHistory) -> Void) {
+        Task { @MainActor in history = await ServerHistoryStore.shared.change(edit) }
     }
 
     private func normalized() -> VolumeRecord {
@@ -182,18 +268,23 @@ struct ConnectView: View {
         let r = normalized()
         Task { @MainActor in
             await service.addVolume(r, secret: secret.isEmpty ? nil : secret)
+            await ServerHistoryStore.update { $0.note(r) }
             onDone(r)
         }
     }
 }
 
 enum ConnectSheet {
-    static func present(on window: NSWindow, service: DualisService, onConnected: @escaping (VolumeRecord) -> Void) {
-        let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
-        sheet.contentViewController = NSHostingController(rootView: ConnectView(service: service) { record in
-            window.endSheet(sheet)
-            if let record { onConnected(record) }
-        })
-        window.beginSheet(sheet)
+    @MainActor static func present(on window: NSWindow, service: DualisService, onConnected: @escaping (VolumeRecord) -> Void) {
+        Task { @MainActor in
+            // Read before the sheet is built, so it opens at its final size.
+            let history = await ServerHistoryStore.shared.load()
+            let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+            sheet.contentViewController = NSHostingController(rootView: ConnectView(service: service, onDone: { record in
+                window.endSheet(sheet)
+                if let record { onConnected(record) }
+            }, history: history))
+            window.beginSheet(sheet, completionHandler: nil)
+        }
     }
 }

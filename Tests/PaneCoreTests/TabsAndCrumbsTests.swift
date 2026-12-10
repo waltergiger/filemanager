@@ -78,3 +78,16 @@ import Testing
         #expect(PathCrumbs.hiddenCount(widths: [], separator: 5, ellipsis: 12, available: 5) == 0)
     }
 }
+
+@Suite struct SplitRulesTests {
+    @Test func dividersStayWithinUsableLimits() {
+        #expect(SplitRules.sidebarWidth(50) == 120)
+        #expect(SplitRules.sidebarWidth(250) == 250)
+        #expect(SplitRules.sidebarWidth(9000) == 460)
+        #expect(SplitRules.sidebarWidth(.nan) == 190)
+        #expect(SplitRules.split(left: 300, total: 1000) == 0.3)
+        #expect(SplitRules.split(left: 10, total: 1000) == 0.2)
+        #expect(SplitRules.split(left: 990, total: 1000) == 0.8)
+        #expect(SplitRules.split(left: 10, total: 0) == 0.5)
+    }
+}

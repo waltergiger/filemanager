@@ -143,3 +143,13 @@
 
 ## 2026-12-09 — Version 0.9.0
 - Tagged `v0.9.0`. Since 0.8.0: pane context menu, file clipboard, rename in place; DMG script and bundled Swift compatibility library; a navigation per pane, tab drag and drop, clickable path, row height, opening files from servers and archives.
+
+## 2026-12-10 — Draggable dividers, saved servers, framed tabs, column choice, volume names
+- `SplitHandle` (Theme.swift) for the three dividers; limits in `PaneCore.SplitRules`; widths in UserDefaults.
+- `Volumes.ServerHistory` (pure, tested) + `ServerHistoryStore` actor in the app; the connect sheet lists favourites and the last five.
+- `TabItemView` replaces the plain tab button: frame, hover, close button; drag behaviour unchanged.
+- Columns: header menu and View › Columns; hidden set per pane in UserDefaults. Column fitting no longer runs while a pane has no width.
+- `VolumeManager.rename`, `DualisService.renameVolume`, RPC `volumes.rename`; `VolumeRecord.hasCustomName`; star in the navigation.
+- Checked in the running app with scratch folders and made-up servers: dragging a navigation divider and the gutter, both surviving a restart; hiding a column from View › Columns; the saved-server list, its star, and a click filling the fields; framed tabs. Not checked: the ✕ on hover and closing with it, the header right-click menu, renaming a volume and the star in the navigation (would have changed the owner's real volumes), an actual connect from a saved server.
+- Found on the way: the saved-server row and its star were one accessibility element, so pressing the row toggled the star; they are separate buttons now.
+- 116 tests pass. Decisions D43, D44.

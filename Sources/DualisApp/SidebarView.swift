@@ -83,6 +83,7 @@ final class SidebarView: NSView, NSMenuDelegate {
     var onConnect: () -> Void = {}
     var onRetry: (String) -> Void = { _ in }
     var onRemove: (String) -> Void = { _ in }
+    var onRename: (VolumeStatus) -> Void = { _ in }
 
     private enum Item {
         case section(key: String, title: String)
@@ -407,7 +408,9 @@ final class SidebarView: NSView, NSMenuDelegate {
             // Unreachable is a look, not an event: pale and italic, with a hollow dot.
             let color = online ? Palette.fg1 : needsAuth ? Palette.mark : Palette.off
             let font = online ? Fonts.ui() : NSFontManager.shared.convert(Fonts.ui(), toHaveTrait: .italicFontMask)
-            b.attributedTitle = NSAttributedString(string: status.record.displayName, attributes: [.foregroundColor: color, .font: font])
+            // The star says "this is my name for it"; the address is in the tooltip.
+            let shown = status.record.displayName + (status.record.hasCustomName ? " *" : "")
+            b.attributedTitle = NSAttributedString(string: shown, attributes: [.foregroundColor: color, .font: font])
             b.image = NSImage(systemSymbolName: online ? "circle.fill" : needsAuth ? "key.fill" : "circle", accessibilityDescription: online ? "online" : "offline")?
                 .withSymbolConfiguration(.init(pointSize: 7, weight: .bold))
             b.contentTintColor = online ? Palette.ok : color
@@ -697,6 +700,7 @@ final class SidebarView: NSView, NSMenuDelegate {
         if case .volume(let status) = row.item {
             add("Copy Address", #selector(menuCopyAddress))
             menu.addItem(.separator())
+            add("Rename Volume…", #selector(menuRenameVolume))
             add("Reconnect Now", #selector(menuRetry), enabled: !status.state.isOnline)
             add("Remove Volume", #selector(menuRemove))
         }
@@ -808,6 +812,10 @@ final class SidebarView: NSView, NSMenuDelegate {
 
     @objc private func menuRetry() {
         if case .volume(let status)? = menuRow?.item { onRetry(status.id) }
+    }
+
+    @objc private func menuRenameVolume() {
+        if case .volume(let status)? = menuRow?.item { onRename(status) }
     }
 
     @objc private func menuRemove() {

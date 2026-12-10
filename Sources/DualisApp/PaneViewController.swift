@@ -114,7 +114,7 @@ final class ActionItem: NSMenuItem {
     @objc private func fire() { run?() }
 }
 
-final class PaneViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class PaneViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate {
     private static let parentName = ".."
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -200,6 +200,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         // Column widths and order are remembered per pane.
         table.autosaveName = autosave
         table.autosaveTableColumns = true
+        let hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenColumnsKey) ?? [])
+        for column in table.tableColumns where column.identifier.rawValue != "name" { column.isHidden = hidden.contains(column.identifier.rawValue) }
+        let columnsMenu = NSMenu()
+        columnsMenu.delegate = self
+        table.headerView?.menu = columnsMenu
         table.style = .plain
         table.backgroundColor = Palette.bg1
         table.intercellSpacing = .zero
@@ -279,7 +284,9 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        table.sizeToFit()
+        // Not while the pane is still being laid out at no width: fitting then would squeeze every column, and the
+        // squeezed widths would be remembered.
+        if view.bounds.width > 300 { table.sizeToFit() }
     }
 
     override func viewDidLoad() {
@@ -524,6 +531,28 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             table.scrollRowToVisible(row + 1)
         }
         updateStatus()
+    }
+
+    // MARK: Columns
+
+    private var hiddenColumnsKey: String { autosave + ".hiddenColumns" }
+
+    /// One entry per column that can be switched off. The name column always stays.
+    func fillColumnsMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for column in table.tableColumns where column.identifier.rawValue != "name" {
+            let item = ActionItem(column.title) { [weak self] in self?.toggleColumn(column) }
+            item.state = column.isHidden ? .off : .on
+            menu.addItem(item)
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { fillColumnsMenu(menu) }
+
+    private func toggleColumn(_ column: NSTableColumn) {
+        column.isHidden.toggle()
+        UserDefaults.standard.set(table.tableColumns.filter(\.isHidden).map(\.identifier.rawValue), forKey: hiddenColumnsKey)
+        table.sizeToFit()
     }
 
     // MARK: Rename in place
