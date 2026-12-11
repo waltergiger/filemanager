@@ -258,3 +258,11 @@
 - Testing touched the Windows clipboard. It held no text beforehand (anything else on it, an image for example, could not be kept) and was cleared afterwards.
 - A cleanup command of the previous step hung because of nested shell quoting; cleanup now runs in PowerShell directly and pushes have a time limit.
 - Next candidates: folder tree in the navigation, drag and drop, global hotkey, installer. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows app: folder tree in the navigation (Windows session)
+- `NavigationView` was rewritten around a small tree model: `expanded` keys (`volume\npath`), a cache of folder names per key, and a rebuild that walks the open branches. Loading is lazy through `fs.list`, filtered and sorted off the UI thread.
+- The arrow in front of a row is its own button (named "Expand <name>" / "Collapse <name>" for UI Automation), so the row itself keeps its meaning: open in the pane.
+- Session file gained `LeftTree` / `RightTree`; `PaneView.FoldersChanged` tells the window when a pane made or renamed a folder without a job.
+- UI Automation leaves out rows scrolled out of view, so `inspect-window.ps1` only lists the visible part of a long navigation; rows are assigned to a side by their position, tree levels show as leading dots.
+- The missing file attributes (first noted in the spike) now show in daily use: hidden legacy links in the user's folder appear everywhere. Worth doing next in `core/`: attributes in `Entry` and the wire format.
+- Mac check of the `core/` changes still pending.

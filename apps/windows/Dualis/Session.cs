@@ -6,7 +6,7 @@ public sealed record SavedTab(string Path, bool Pinned, string? Volume = null);
 public sealed record SavedPane(List<SavedTab> Tabs, int Active);
 
 /// What the window shows, kept between starts. Only UI state of this front end; the core has its own files.
-public sealed record Session(SavedPane? Left, SavedPane? Right, bool ActiveRight)
+public sealed record Session(SavedPane? Left, SavedPane? Right, bool ActiveRight, List<string>? LeftTree = null, List<string>? RightTree = null)
 {
     private static readonly string File = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis", "windows-session.json");

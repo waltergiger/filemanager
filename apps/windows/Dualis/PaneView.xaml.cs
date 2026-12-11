@@ -49,6 +49,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView>? Navigated;
     /// Raised for the keys that start a file operation; the window knows the other pane and runs it.
     public event Action<PaneView, FileOperation>? OperationRequested;
+    /// Raised when this pane itself added or renamed a folder (not through a job), so the trees can look again.
+    public event Action<PaneView>? FoldersChanged;
     /// Raised by Ctrl+V and the Paste command; the window runs it, since it ends in the same sheet as F5 and F6.
     public event Action<PaneView>? PasteRequested;
 
@@ -641,6 +643,7 @@ public sealed partial class PaneView : UserControl
             return;
         }
         await Navigate(Path, name);
+        FoldersChanged?.Invoke(this);
     }
 
 
@@ -683,5 +686,6 @@ public sealed partial class PaneView : UserControl
             return;
         }
         await Navigate(Path, name);
+        FoldersChanged?.Invoke(this);
     }
 }

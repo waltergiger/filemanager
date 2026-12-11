@@ -52,8 +52,10 @@ public sealed partial class MainWindow : Window
             };
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
+            nav.TreeChanged += SaveSession;
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
             pane.PasteRequested += p => _ = Paste(p);
+            pane.FoldersChanged += _ => { LeftNav.RefreshTree(); RightNav.RefreshTree(); };
         }
         Activate(LeftPane);
         Transfers.ItemsSource = jobs;
@@ -106,7 +108,11 @@ public sealed partial class MainWindow : Window
         {
             foreach (var pane in Panes) pane.ShowMessage("The core has stopped.");
         });
-        foreach (var pane in Panes) pane.Attach(core);
+        foreach (var pane in Panes)
+        {
+            pane.Attach(core);
+            Nav(pane).Attach(core);
+        }
         core.Notification += (method, data) =>
         {
             if (method == "jobs.changed") DispatcherQueue.TryEnqueue(() => ShowJobs(data));
@@ -123,6 +129,8 @@ public sealed partial class MainWindow : Window
         var forced = Environment.GetEnvironmentVariable("DUALIS_START");
         if (session?.ActiveRight == true && forced is null) Activate(RightPane);
         restoring = true;
+        LeftNav.RestoreTree(session?.LeftTree);
+        RightNav.RestoreTree(session?.RightTree);
         var left = forced is not null ? [new PaneTab { Path = CorePath.FromNative(forced) }] : Tabs(session?.Left);
         await Task.WhenAll(LeftPane.Restore(left, forced is null ? session?.Left?.Active ?? 0 : 0, home),
                            RightPane.Restore(Tabs(session?.Right), session?.Right?.Active ?? 0, home));
@@ -145,7 +153,7 @@ public sealed partial class MainWindow : Window
     private void SaveSession()
     {
         if (restoring) return;
-        Session.Save(new Session(Saved(LeftPane), Saved(RightPane), active == RightPane));
+        Session.Save(new Session(Saved(LeftPane), Saved(RightPane), active == RightPane, LeftNav.TreeState, RightNav.TreeState));
     }
 
     private static bool Held(VirtualKey key) =>
@@ -549,7 +557,14 @@ public sealed partial class MainWindow : Window
             if (!seen.Contains(jobs[i].Id)) jobs.RemoveAt(i);
         }
         // The core does not say which folders a job touched, so both panes look again.
-        if (ended) foreach (var pane in Panes) _ = pane.Reload();
+        if (ended)
+        {
+            foreach (var pane in Panes)
+            {
+                _ = pane.Reload();
+                Nav(pane).RefreshTree();
+            }
+        }
     }
 
     private async Task DismissLater(long id)

@@ -97,15 +97,19 @@ foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List
     $pane++
 }
 # Navigation rows are buttons; the one its pane is in has a ">" and a state other than online follows in brackets.
-$navs = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.AutomationId -like "Nav*" } | ForEach-Object {
-    $id = $_.Current.AutomationId
-    $(if ($id -like "NavCurrent*") { ">" } else { "" }) + $_.Current.Name + $(if ($id -match "-(.+)$") { " ($($Matches[1]))" } else { "" })
-})
-if ($navs.Count) { $half = [int]($navs.Count / 2); "nav left:  " + ($navs[0..($half - 1)] -join ", "); "nav right: " + ($navs[$half..($navs.Count - 1)] -join ", ") }
-foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Connect*" -or $_.Current.AutomationId -like "Tool*" })) { "$($t.Current.AutomationId): $($t.Current.Name)" }
-# The preview list of a sheet (multi-rename): list items that are not pane rows.
-$sheetItems = @(Find-All $root ([System.Windows.Automation.ControlType]::ListItem) | Where-Object { $_.Current.Name -match "→|unchanged" } | Select-Object -First 8)
-foreach ($i in $sheetItems) { "preview: $($i.Current.Name)" }
+$bounds = $root.Current.BoundingRectangle
+$middle = $bounds.X + $bounds.Width / 2
+$sides = @{ left = @(); right = @() }
+foreach ($b in (Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.AutomationId -like "Nav*" })) {
+    $id = $b.Current.AutomationId
+    # Tree rows are indented by a dot per level.
+    $depth = if ($id -match "\+(\d+)$") { [int]$Matches[1] } else { 0 }
+    $label = ("." * $depth) + $(if ($id -like "NavCurrent*") { ">" } else { "" }) + $b.Current.Name + $(if ($id -match "-([a-zA-Z]+)") { " ($($Matches[1]))" } else { "" })
+    $side = if ($b.Current.BoundingRectangle.X -lt $middle) { "left" } else { "right" }
+    $sides[$side] += $label
+}
+if ($sides.left.Count) { "nav left:  " + ($sides.left -join ", ") }
+if ($sides.right.Count) { "nav right: " + ($sides.right -join ", ") }
 $jobText = @(Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Job*" })
 foreach ($t in $jobText) { "$($t.Current.AutomationId): $($t.Current.Name)" }
 $buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -in "Pause","Resume","Cancel","Dismiss" } | ForEach-Object { $_.Current.Name })
