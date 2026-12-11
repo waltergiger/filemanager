@@ -6,6 +6,11 @@ param(
     [string]$Picture = "",
     # Takes the picture of another window of the app whose title contains this text (the viewer, find, synchronize).
     [string]$PictureOf = "",
+    # Drags a pane row (by the name shown in its first column) onto another pane row or a navigation row, with the
+    # real mouse pointer. Only done while Dualis is in front and both points lie in its window. -DragShift moves.
+    [string]$DragFrom = "",
+    [string]$DragTo = "",
+    [switch]$DragShift,
     # Presses a button by its label through UI Automation (no mouse), after the report.
     [string]$Press = "",
     [int]$Rows = 12
@@ -18,6 +23,13 @@ using System.Runtime.InteropServices;
 public static class DualisWin32 {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr w, uint flags);
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    public static bool Inside(IntPtr top, int x, int y) { POINT p; p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2) == top; }
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int processId);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
@@ -60,6 +72,42 @@ if ($Keys) {
 }
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+
+if ($DragFrom -and $DragTo) {
+    $all = [System.Windows.Automation.TreeScope]::Descendants
+    $isItem = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $isText = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $isButton = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $rowOf = { param($name) $root.FindAll($all, $isItem) | Where-Object { ($_.FindFirst($all, $isText)).Current.Name -eq $name } | Select-Object -First 1 }
+    $from = & $rowOf $DragFrom
+    $to = & $rowOf $DragTo
+    if (-not $to) { $to = $root.FindAll($all, $isButton) | Where-Object { $_.Current.Name -eq $DragTo -and $_.Current.AutomationId -like "Nav*" } | Select-Object -First 1 }
+    if (-not $from -or -not $to) { Write-Error "Row not found: from=$([bool]$from) to=$([bool]$to)"; exit 1 }
+    $a = $from.Current.BoundingRectangle; $b = $to.Current.BoundingRectangle
+    $x1 = [int]($a.X + 60); $y1 = [int]($a.Y + $a.Height / 2); $x2 = [int]($b.X + [Math]::Min(60, $b.Width / 2)); $y2 = [int]($b.Y + $b.Height / 2)
+    if (-not (Test-Front)) {
+        try { $root.SetFocus() } catch {}
+        [DualisWin32]::SetForegroundWindow($handle) | Out-Null
+        Start-Sleep -Milliseconds 400
+    }
+    # The pointer is only taken when both ends of the drag are on Dualis itself, never on another program's window.
+    if (-not (Test-Front) -or -not [DualisWin32]::Inside($handle, $x1, $y1) -or -not [DualisWin32]::Inside($handle, $x2, $y2)) {
+        Write-Error "Dualis is not in front or a drag point lies outside its window; the mouse was not touched."; exit 1
+    }
+    [DualisWin32]::SetCursorPos($x1, $y1) | Out-Null; Start-Sleep -Milliseconds 150
+    if ($DragShift) { [DualisWin32]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
+    [DualisWin32]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
+    foreach ($i in 1..20) {
+        [DualisWin32]::SetCursorPos([int]($x1 + ($x2 - $x1) * $i / 20), [int]($y1 + ($y2 - $y1) * $i / 20)) | Out-Null
+        [DualisWin32]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30
+    }
+    foreach ($j in 1..4) { [DualisWin32]::mouse_event(1, [uint32]1, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+    Start-Sleep -Milliseconds $(if ($env:DUALIS_DRAG_REST) { [int]$env:DUALIS_DRAG_REST } else { 300 })
+    [DualisWin32]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    if ($DragShift) { [DualisWin32]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 900
+    "dragged: $DragFrom -> $DragTo$(if ($DragShift) { ' (Shift)' })"
+}
 function Find-All($element, $type) {
     $element.FindAll([System.Windows.Automation.TreeScope]::Descendants,
         (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)))

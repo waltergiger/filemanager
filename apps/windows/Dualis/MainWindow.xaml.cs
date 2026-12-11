@@ -59,8 +59,10 @@ public sealed partial class MainWindow : Window
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
             nav.TreeChanged += SaveSession;
+            nav.Dropped += (target, data, move) => _ = Drop(target, data, move, pane);
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
             pane.PasteRequested += p => _ = Paste(p);
+            pane.Dropped += (p, target, data, move) => _ = Drop(target, data, move, p);
             pane.HiddenToggled += () => SetShowHidden(!AppSettings.Current.ShowHidden);
             pane.FoldersChanged += _ => { LeftNav.RefreshTree(); RightNav.RefreshTree(); };
         }
@@ -226,7 +228,8 @@ public sealed partial class MainWindow : Window
             return Task.CompletedTask;
         }
         var items = chosen.Select(row => (CorePath.Child(source.Path, row.Name), row.IsDirectory)).ToList();
-        return Transfer(operation, source.Volume, items, source == LeftPane ? RightPane : LeftPane, source);
+        var other = source == LeftPane ? RightPane : LeftPane;
+        return Transfer(operation, source.Volume, items, new DropTarget(other.Volume, other.Path), other.IsStale, source);
     }
 
     /// Ctrl+V: what is on the clipboard goes into this pane's folder, as a copy, or as a move after a cut.
@@ -238,18 +241,34 @@ public sealed partial class MainWindow : Window
             into.ShowMessage("Nothing to paste: no files were cut or copied");
             return;
         }
-        var done = await Transfer(clip.Cut ? FileOperation.Move : FileOperation.Copy, clip.Volume, clip.Items, into, into);
+        var done = await Transfer(clip.Cut ? FileOperation.Move : FileOperation.Copy, clip.Volume, clip.Items, new DropTarget(into.Volume, into.Path), into.IsStale, into);
         if (done && clip.Cut) FileClipboard.Clear();
     }
 
     /// Asks once, then hands the work to the core as a background job. True when a job was started.
-    private async Task<bool> Transfer(FileOperation operation, string volume, IReadOnlyList<(string Path, bool IsDirectory)> items, PaneView target, PaneView report)
+    /// A drop from a pane, a tree or another program: the same sheet as F5 and F6, then a background job.
+    private async Task Drop(DropTarget target, Windows.ApplicationModel.DataTransfer.DataPackageView data, bool move, PaneView report)
+    {
+        var items = await DragPayload.Read(data);
+        if (items is null)
+        {
+            report.ShowMessage("Nothing that can be dropped here: only files and folders");
+            return;
+        }
+        var offline = target.Volume != "local" && volumes.FirstOrDefault(v => v.Id == target.Volume)?.IsOnline != true;
+        await Transfer(move ? FileOperation.Move : FileOperation.Copy, items.Volume, items.Items, target, offline, report);
+    }
+
+    private string ShownAt(DropTarget target) =>
+        target.Volume == "local" ? CorePath.Display(target.Path) : (volumes.FirstOrDefault(v => v.Id == target.Volume)?.Name ?? target.Volume) + ":" + target.Path;
+
+    private async Task<bool> Transfer(FileOperation operation, string volume, IReadOnlyList<(string Path, bool IsDirectory)> items, DropTarget target, bool targetOffline, PaneView report)
     {
         if (core is null || dialogOpen) return false;
         var transfers = operation is FileOperation.Copy or FileOperation.Move;
         if (transfers)
         {
-            var problem = target.IsStale ? "The volume is offline; this is the last listing seen" : Refusal(volume, items, target);
+            var problem = targetOffline ? "The volume is offline; nothing can be put there now" : DragPayload.Refusal(volume, items, target);
             if (problem is not null)
             {
                 report.ShowMessage(problem);
@@ -275,7 +294,7 @@ public sealed partial class MainWindow : Window
                 dialog.Content = new StackPanel
                 {
                     Spacing = 12,
-                    Children = { new TextBlock { Text = "to " + target.ShownPath, TextWrapping = TextWrapping.Wrap }, conflict },
+                    Children = { new TextBlock { Text = "to " + ShownAt(target), TextWrapping = TextWrapping.Wrap }, conflict },
                 };
                 break;
             case FileOperation.Trash:
@@ -321,22 +340,6 @@ public sealed partial class MainWindow : Window
     }
 
     /// Why a copy or move makes no sense, or null. The same rules as the Mac app's drops (PaneCore.DropRules).
-    private static string? Refusal(string volume, IReadOnlyList<(string Path, bool IsDirectory)> items, PaneView target)
-    {
-        var to = target.Path;
-        if (target.IsLocal && to == CorePath.Root) return "This pane shows the drive list; open a folder first";
-        if (volume != target.Volume) return null;
-        foreach (var (path, isDirectory) in items)
-        {
-            if (CorePath.Parent(path).Equals(to, StringComparison.OrdinalIgnoreCase)) return $"\"{CorePath.LastComponent(path)}\" is already in this folder";
-            if (isDirectory && (to.Equals(path, StringComparison.OrdinalIgnoreCase) || to.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
-            {
-                return $"\"{CorePath.LastComponent(path)}\" cannot go into itself";
-            }
-        }
-        return null;
-    }
-
     // MARK: Navigation
 
     private NavigationView Nav(PaneView pane) => pane == LeftPane ? LeftNav : RightNav;

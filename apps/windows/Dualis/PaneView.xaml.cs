@@ -51,6 +51,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView, FileOperation>? OperationRequested;
     /// Raised when this pane itself added or renamed a folder (not through a job), so the trees can look again.
     public event Action<PaneView>? FoldersChanged;
+    /// Raised when something is dropped on this pane: on a folder row, or on the pane itself (its folder).
+    public event Action<PaneView, DropTarget, Windows.ApplicationModel.DataTransfer.DataPackageView, bool>? Dropped;
     /// Raised by Ctrl+H; hidden items are a setting of the whole app, so the window switches it.
     public event Action? HiddenToggled;
     /// Raised by Ctrl+V and the Paste command; the window runs it, since it ends in the same sheet as F5 and F6.
@@ -562,6 +564,56 @@ public sealed partial class PaneView : UserControl
                 queue.TryEnqueue(() => StatusText.Text = error.Message);
             }
         });
+    }
+
+    // MARK: Drag and drop
+
+    /// Dragging a marked row takes all marked rows; dragging any other row takes that row alone.
+    private void FileList_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var dragged = e.Items.OfType<FileRow>().FirstOrDefault(r => !r.IsParent);
+        if (dragged is null || IsStale || (IsLocal && Path == CorePath.Root))
+        {
+            e.Cancel = true;
+            return;
+        }
+        var chosen = dragged.IsMarked ? rows.Where(r => r.IsMarked).ToList() : [dragged];
+        DragPayload.Begin(new ClipItems(Volume, chosen.Select(r => (CorePath.Child(Path, r.Name), r.IsDirectory)).ToList(), false), e.Data);
+    }
+
+    private void FileList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) => DragPayload.End();
+
+    /// The folder a drop at this point would go into: the folder row under the pointer, else the pane's own folder.
+    private DropTarget? TargetAt(DragEventArgs e)
+    {
+        if (IsStale) return null;
+        var point = e.GetPosition(null);
+        var row = Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, FileList)
+            .OfType<ListViewItem>().Select(item => item.Content as FileRow).FirstOrDefault(r => r is not null);
+        if (row is { IsParent: true }) return Path == CorePath.Root ? null : new DropTarget(Volume, CorePath.Parent(Path));
+        if (row is { IsDirectory: true }) return new DropTarget(Volume, CorePath.Child(Path, row.Name));
+        return new DropTarget(Volume, Path);
+    }
+
+    private void FileList_DragOver(object sender, DragEventArgs e)
+    {
+        var target = TargetAt(e);
+        e.AcceptedOperation = DragPayload.Operation(e.Modifiers, target);
+        if (target is not null && e.AcceptedOperation != Windows.ApplicationModel.DataTransfer.DataPackageOperation.None)
+        {
+            var move = e.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            e.DragUIOverride.Caption = (move ? "Move to " : "Copy to ") + (target.Path == Path ? "this folder" : CorePath.LastComponent(target.Path));
+        }
+        e.Handled = true;
+    }
+
+    private void FileList_Drop(object sender, DragEventArgs e)
+    {
+        var target = TargetAt(e);
+        if (target is null) return;
+        var move = e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Shift);
+        Dropped?.Invoke(this, target, e.DataView, move);
+        e.Handled = true;
     }
 
     // MARK: View, edit, open

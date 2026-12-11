@@ -45,6 +45,8 @@ public sealed partial class NavigationView : UserControl
     public event Action<string, string>? Open;
     public event Action<VolumeInfo>? Retry;
     public event Action<VolumeInfo>? Remove;
+    /// Raised when something is dropped on a place, a folder of the tree or an online volume.
+    public event Action<DropTarget, Windows.ApplicationModel.DataTransfer.DataPackageView, bool>? Dropped;
     /// Raised when a branch or section is opened or closed, so the window can remember it.
     public event Action? TreeChanged;
 
@@ -224,6 +226,42 @@ public sealed partial class NavigationView : UserControl
         Margin = new Thickness(28 + depth * 14, 3, 0, 3),
     };
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? springTimer;
+
+    /// A row that takes drops. Resting on a closed branch for a moment opens it, so a drop can go deeper.
+    private void MakeDropTarget(Button row, string volume, string path)
+    {
+        var target = new DropTarget(volume, path);
+        row.AllowDrop = true;
+        row.DragOver += (_, e) =>
+        {
+            e.AcceptedOperation = DragPayload.Operation(e.Modifiers, target);
+            if (e.AcceptedOperation != Windows.ApplicationModel.DataTransfer.DataPackageOperation.None)
+            {
+                var move = e.AcceptedOperation == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+                e.DragUIOverride.Caption = (move ? "Move to " : "Copy to ") + (path == "/" ? "this volume" : CorePath.LastComponent(path));
+            }
+            e.Handled = true;
+        };
+        row.DragEnter += (_, _) =>
+        {
+            springTimer?.Stop();
+            if (expanded.Contains(Key(volume, path))) return;
+            springTimer = DispatcherQueue.CreateTimer();
+            springTimer.Interval = TimeSpan.FromMilliseconds(800);
+            springTimer.IsRepeating = false;
+            springTimer.Tick += (_, _) => { if (!expanded.Contains(Key(volume, path))) Toggle(volume, path); };
+            springTimer.Start();
+        };
+        row.DragLeave += (_, _) => springTimer?.Stop();
+        row.Drop += (_, e) =>
+        {
+            springTimer?.Stop();
+            Dropped?.Invoke(target, e.DataView, e.Modifiers.HasFlag(Windows.ApplicationModel.DataTransfer.DragDrop.DragDropModifiers.Shift));
+            e.Handled = true;
+        };
+    }
+
     /// Draws a section title that folds its section; returns whether the section is open.
     private bool Header(string title)
     {
@@ -314,6 +352,14 @@ public sealed partial class NavigationView : UserControl
         AutomationProperties.SetAutomationId(row, "Nav" + (current ? "Current" : "") + (state is "online" or "folder" ? "" : "-" + state) + (depth > 0 ? "+" + depth : ""));
         ToolTipService.SetToolTip(row, tip);
         row.Click += (_, _) => open();
+        if (branch is { } place) MakeDropTarget(row, place.Volume, place.Path);
+        // Folders of the tree can be dragged like rows of a pane; places and volumes themselves stay where they are.
+        if (state == "folder" && branch is { } folder)
+        {
+            row.CanDrag = true;
+            row.DragStarting += (_, e) => DragPayload.Begin(new ClipItems(folder.Volume, [(folder.Path, true)], false), e.Data);
+            row.DropCompleted += (_, _) => DragPayload.End();
+        }
 
         var line = new Grid { Margin = new Thickness(depth * 14, 0, 0, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });

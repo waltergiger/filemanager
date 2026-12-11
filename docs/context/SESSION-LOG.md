@@ -310,3 +310,11 @@
 - Proof of independence used here: start the unpacked program with `PATH` reduced to the Windows folders and read from the running processes where each runtime was loaded from. It is not a substitute for a clean PC.
 - No setup program: Inno Setup, WiX, makeappx and signtool are not installed, and an MSIX needs a certificate the owner would have to trust on every PC. The per-user script install is the Windows counterpart of the Mac's unsigned disk image for now.
 - No core change in this step.
+
+## 2026-12-12 — Windows app: drag and drop (Windows session)
+- Owner reported that the distribution zip runs on a second PC.
+- `DragPayload`: the dragged items (volume, paths) for drops inside the app, and for local items text plus storage items supplied on demand (`SetDataProvider`), so other programs can take them. The refusal rules moved here from `MainWindow` and are used by F5/F6, paste and drops alike; `MainWindow.Transfer` now takes a `DropTarget` (volume, path) instead of a pane.
+- Panes use the ListView's own item dragging (`CanDragItems`, `DragItemsStarting`); the row under the pointer is found with `FindElementsInHostCoordinates`. Navigation rows are buttons with `AllowDrop`; a timer started on `DragEnter` opens a closed branch after 0.8 s.
+- Testing: `inspect-window.ps1 -DragFrom <row> -DragTo <row or navigation name> [-DragShift]` moves the real pointer in small steps. It refuses unless Dualis is in front and both ends of the drag lie on its window; `DUALIS_DRAG_REST` (ms) holds the pointer on the target before releasing.
+- A test artefact, not a bug: type-ahead keeps its letters for a second, so two names typed quickly in a row do not find the second row.
+- No core change in this step.
