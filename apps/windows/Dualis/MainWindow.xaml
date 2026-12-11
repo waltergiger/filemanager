@@ -8,6 +8,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="46" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarArea" Grid.Row="0" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
@@ -24,5 +25,37 @@
             <Border Grid.Column="1" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
             <local:PaneView x:Name="RightPane" Grid.Column="2" />
         </Grid>
+
+        <!-- Transfers strip: one line per background job; empty and invisible when nothing runs. -->
+        <ItemsControl x:Name="Transfers" Grid.Row="2" IsTabStop="False" Background="{ThemeResource Bg2}"
+                      BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" MaxHeight="150">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:JobRow">
+                    <Grid Padding="12,5" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" AutomationProperties.AutomationId="JobTitle" Text="{x:Bind Title, Mode=OneWay}" FontSize="12"
+                                   Foreground="{ThemeResource Fg1}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <ProgressBar Grid.Column="1" Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" IsTabStop="False" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock AutomationProperties.AutomationId="JobDetail" Text="{x:Bind Detail, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource Dim}" />
+                            <TextBlock AutomationProperties.AutomationId="JobErrors" Text="{x:Bind Errors, Mode=OneWay}" Visibility="{x:Bind ErrorVisibility, Mode=OneWay}"
+                                       FontSize="11" Foreground="{ThemeResource Mark}" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="520"
+                                       ToolTipService.ToolTip="{x:Bind Errors, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                            <Button Content="Pause" Tag="{x:Bind Id}" Click="JobPause_Click" Visibility="{x:Bind PauseVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
+                            <Button Content="Resume" Tag="{x:Bind Id}" Click="JobResume_Click" Visibility="{x:Bind ResumeVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
+                            <Button Content="Cancel" Tag="{x:Bind Id}" Click="JobCancel_Click" Visibility="{x:Bind CancelVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
+                            <Button Content="Dismiss" Tag="{x:Bind Id}" Click="JobDismiss_Click" Visibility="{x:Bind DismissVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
     </Grid>
 </Window>

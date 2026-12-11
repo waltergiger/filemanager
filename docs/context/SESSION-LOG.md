@@ -189,3 +189,10 @@
 - `inspect-window.ps1` now prints both panes, which one has the keyboard, and open dialogs; `text:abc` types letters.
 - Tooling gotcha in this session: the shell's `/tmp` is not the `/tmp` Python sees on Windows; a docs update silently missed a commit because of it.
 - Next: copy, move and delete as jobs (F5, F6, F8) with the transfers strip. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows step 2, part 3: copy, move, delete as jobs (Windows session)
+- F5 / F6 / F8 / Shift+F8 in `PaneView` raise `OperationRequested`; `MainWindow.Run` asks once (ContentDialog) and submits `jobs.submit` with `{volume: "local", path}` objects, so no name can be misread as a volume prefix.
+- One `events.subscribe` call for the life of the core feeds the transfers strip (`JobRow`, updated in place by id).
+- The job JSON has no `touched` list, so the front end reloads both panes whenever a job ends. Worth adding to the wire format when volumes arrive.
+- `inspect-window.ps1`: `-Press <label>` invokes a button through UI Automation; `raw:+{F8}` sends a chord; job lines are printed.
+- Next in the brief's order: tabs, then navigation with volumes. Mac check of the `core/` changes still pending.

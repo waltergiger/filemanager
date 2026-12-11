@@ -4,6 +4,8 @@
 param(
     [string]$Keys = "",
     [string]$Picture = "",
+    # Presses a button by its label through UI Automation (no mouse), after the report.
+    [string]$Press = "",
     [int]$Rows = 12
 )
 
@@ -32,8 +34,9 @@ if ($Keys) {
     if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis could not be brought to the front; no keys were sent."; exit 1 }
     foreach ($key in $Keys.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
         if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis lost the front; stopped sending keys."; exit 1 }
-        # A name is a SendKeys key ("DOWN", "F7"); "text:abc" types the letters.
-        if ($key.StartsWith("text:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(5)) } else { [System.Windows.Forms.SendKeys]::SendWait("{$key}") }
+        # A name is a SendKeys key ("DOWN", "F7"); "text:abc" types the letters; "raw:+{F8}" is SendKeys syntax as it is.
+        if ($key.StartsWith("raw:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(4)) }
+        elseif ($key.StartsWith("text:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(5)) } else { [System.Windows.Forms.SendKeys]::SendWait("{$key}") }
         Start-Sleep -Milliseconds 120
     }
     Start-Sleep -Milliseconds 800
@@ -67,6 +70,14 @@ foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List
         $shown++
     }
     $pane++
+}
+$jobText = @(Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Job*" })
+foreach ($t in $jobText) { "$($t.Current.AutomationId): $($t.Current.Name)" }
+$buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -in "Pause","Resume","Cancel","Dismiss" } | ForEach-Object { $_.Current.Name })
+if ($buttons.Count) { "job buttons: " + ($buttons -join ", ") }
+if ($Press) {
+    $button = Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
+    if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed: $Press" } else { "no button named $Press" }
 }
 foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Window))) { "dialog: $($t.Current.Name)" }
 

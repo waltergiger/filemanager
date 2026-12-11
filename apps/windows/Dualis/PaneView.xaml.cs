@@ -26,6 +26,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView>? Entered;
     /// Raised after a folder has been shown.
     public event Action<PaneView>? Navigated;
+    /// Raised for the keys that start a file operation; the window knows the other pane and runs it.
+    public event Action<PaneView, FileOperation>? OperationRequested;
 
     public PaneView()
     {
@@ -73,6 +75,14 @@ public sealed partial class PaneView : UserControl
         else if (FileList.SelectedItem is not null) FileList.ScrollIntoView(FileList.SelectedItem);
         UpdateStatus();
         Navigated?.Invoke(this);
+    }
+
+    /// The marked rows, or the row under the cursor when nothing is marked. Never the ".." row.
+    public List<FileRow> Chosen()
+    {
+        var marked = rows.Where(r => r.IsMarked).ToList();
+        if (marked.Count > 0) return marked;
+        return FileList.SelectedItem is FileRow row && !row.IsParent ? [row] : [];
     }
 
     public Task Reload() => Navigate(Path, (FileList.SelectedItem as FileRow)?.Name, takeFocus: false);
@@ -164,6 +174,15 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.F7:
                 _ = NewFolder();
+                break;
+            case VirtualKey.F5:
+                OperationRequested?.Invoke(this, FileOperation.Copy);
+                break;
+            case VirtualKey.F6:
+                OperationRequested?.Invoke(this, FileOperation.Move);
+                break;
+            case VirtualKey.F8 or VirtualKey.Delete:
+                OperationRequested?.Invoke(this, Down(VirtualKey.Shift) ? FileOperation.Delete : FileOperation.Trash);
                 break;
             default:
                 return;
