@@ -47,10 +47,16 @@ function Find-All($element, $type) {
     $element.FindAll([System.Windows.Automation.TreeScope]::Descendants,
         (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)))
 }
-$paths = @(); $states = @()
+$paths = @(); $states = @(); $tabLines = @(); $tabsSoFar = @()
 foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text))) {
-    if ($t.Current.AutomationId -eq "PathText") { $paths += $t.Current.Name }
-    if ($t.Current.AutomationId -eq "StatusText") { $states += $t.Current.Name }
+    $id = $t.Current.AutomationId
+    # Tabs come before their pane's path line; the active one is in brackets, a pinned one has a star.
+    if ($id -like "Tab*") {
+        $label = $t.Current.Name + $(if ($id -like "*Pinned") { "*" } else { "" })
+        $tabsSoFar += $(if ($id -like "TabActive*") { "[$label]" } else { $label })
+    }
+    if ($id -eq "PathText") { $paths += $t.Current.Name; $tabLines += ($tabsSoFar -join "  "); $tabsSoFar = @() }
+    if ($id -eq "StatusText") { $states += $t.Current.Name }
 }
 # One list per pane, left first.
 $pane = 0
@@ -58,6 +64,7 @@ foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List
     $items = Find-All $list ([System.Windows.Automation.ControlType]::ListItem)
     $focused = @($items | Where-Object { $_.Current.HasKeyboardFocus }).Count -gt 0 -or $list.Current.HasKeyboardFocus
     "--- pane $pane$(if ($focused) { ' (keyboard)' })"
+    "tabs:   $($tabLines[$pane])"
     "path:   $($paths[$pane])"
     "status: $($states[$pane])"
     $shown = 0

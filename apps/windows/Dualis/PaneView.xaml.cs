@@ -22,6 +22,11 @@ public sealed partial class PaneView : UserControl
 
     public string Path { get; private set; } = CorePath.Root;
 
+    private readonly List<PaneTab> tabs = [new PaneTab()];
+    private int current;
+    public IReadOnlyList<PaneTab> Tabs => tabs;
+    public int CurrentTab => current;
+
     /// Raised when the pane gets the keyboard or is clicked, so the window can make it the active one.
     public event Action<PaneView>? Entered;
     /// Raised after a folder has been shown.
@@ -67,6 +72,8 @@ public sealed partial class PaneView : UserControl
 
         Path = target;
         rows = listed;
+        tabs[current].Path = target;
+        ShowTabs();
         PathText.Text = CorePath.Display(Path);
         FileList.ItemsSource = rows;
         var index = select is null ? -1 : rows.FindIndex(r => r.Name == select);
@@ -129,6 +136,132 @@ public sealed partial class PaneView : UserControl
         StatusText.Text = $"{folders} folders, {rows.Count(r => !r.IsDirectory)} files";
     }
 
+    // MARK: Tabs
+
+    /// Opens the tabs of the last session. A folder that is gone is replaced by `fallback`.
+    public async Task Restore(IEnumerable<PaneTab> saved, int active, string fallback)
+    {
+        tabs.Clear();
+        tabs.AddRange(saved);
+        if (tabs.Count == 0) tabs.Add(new PaneTab { Path = fallback });
+        current = Math.Clamp(active, 0, tabs.Count - 1);
+        var wanted = tabs[current].Path;
+        ShowTabs();
+        await Navigate(wanted, null, takeFocus: false);
+        if (Path != wanted && wanted != fallback) await Navigate(fallback, null, takeFocus: false);
+    }
+
+    /// A new tab starts as a copy of the current one, cursor included, and is never pinned.
+    public void NewTab()
+    {
+        tabs[current].Cursor = (FileList.SelectedItem as FileRow)?.Name;
+        tabs.Insert(current + 1, new PaneTab { Path = Path, Cursor = tabs[current].Cursor });
+        current++;
+        ShowTabs();
+        Navigated?.Invoke(this);
+    }
+
+    public void CloseTab(int index)
+    {
+        if (index < 0 || index >= tabs.Count) return;
+        if (tabs[index].Pinned || tabs.Count == 1)
+        {
+            StatusText.Text = tabs[index].Pinned ? "Pinned tabs stay open. Unpin the tab to close it." : "The last tab stays open.";
+            return;
+        }
+        var wasCurrent = index == current;
+        tabs.RemoveAt(index);
+        if (index < current || current >= tabs.Count) current--;
+        ShowTabs();
+        if (wasCurrent) _ = Navigate(tabs[current].Path, tabs[current].Cursor);
+        else Navigated?.Invoke(this);
+    }
+
+    public void SwitchTab(int index)
+    {
+        if (index == current || index < 0 || index >= tabs.Count) return;
+        tabs[current].Cursor = (FileList.SelectedItem as FileRow)?.Name;
+        current = index;
+        ShowTabs();
+        _ = Navigate(tabs[current].Path, tabs[current].Cursor);
+    }
+
+    public void CycleTab(int step) => SwitchTab((current + step + tabs.Count) % tabs.Count);
+
+    private void TogglePin(int index)
+    {
+        tabs[index].Pinned = !tabs[index].Pinned;
+        ShowTabs();
+        Navigated?.Invoke(this);
+    }
+
+    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+
+    /// Rebuilds the chips. There are only a handful, so nothing is reused.
+    private void ShowTabs()
+    {
+        TabStrip.Children.Clear();
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            var index = i;
+            var tab = tabs[i];
+            var isCurrent = i == current;
+            var closable = !tab.Pinned && tabs.Count > 1;
+            var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            if (tab.Pinned)
+            {
+                var pin = new FontIcon { Glyph = "\uE718", FontSize = 10, Foreground = Themed(isCurrent ? "Fg0" : "Dim") };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pin, "Pinned tab");
+                parts.Children.Add(pin);
+            }
+            var title = new TextBlock { Text = tab.Title, FontSize = 12, Foreground = Themed(isCurrent ? "Fg0" : "Fg2"), VerticalAlignment = VerticalAlignment.Center };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(title, (isCurrent ? "TabActive" : "Tab") + (tab.Pinned ? "Pinned" : ""));
+            parts.Children.Add(title);
+            var close = new TextBlock { Text = "\u2715", FontSize = 10, Foreground = Themed("Dim"), VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
+            if (closable)
+            {
+                close.Tapped += (_, e) => { CloseTab(index); e.Handled = true; };
+                parts.Children.Add(close);
+            }
+            var chip = new Border
+            {
+                Child = parts,
+                Padding = new Thickness(9, 3, 9, 3),
+                Margin = new Thickness(0, 0, 0, 4),
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Themed(isCurrent ? "Accent" : "Line"),
+                Background = Themed(isCurrent ? "Bg3" : "Bg1"),
+            };
+            // The close mark only shows under the pointer, so the bar stays quiet.
+            chip.PointerEntered += (_, _) => close.Opacity = 1;
+            chip.PointerExited += (_, _) => close.Opacity = 0;
+            chip.Tapped += (_, _) => { SwitchTab(index); FocusCursor(); };
+            var menu = new MenuFlyout();
+            var pinItem = new MenuFlyoutItem { Text = tab.Pinned ? "Unpin Tab" : "Pin Tab Permanently" };
+            pinItem.Click += (_, _) => TogglePin(index);
+            var closeItem = new MenuFlyoutItem { Text = "Close Tab", IsEnabled = closable };
+            closeItem.Click += (_, _) => CloseTab(index);
+            menu.Items.Add(pinItem);
+            menu.Items.Add(closeItem);
+            chip.ContextFlyout = menu;
+            TabStrip.Children.Add(chip);
+        }
+        var plus = new Border
+        {
+            Child = new TextBlock { Text = "+", FontSize = 13, Foreground = Themed("Dim") },
+            Padding = new Thickness(8, 2, 8, 3),
+            Margin = new Thickness(0, 0, 0, 4),
+            CornerRadius = new CornerRadius(5),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Themed("Line"),
+            Background = Themed("Bg1"),
+        };
+        ToolTipService.SetToolTip(plus, "New tab (Ctrl+T)");
+        plus.Tapped += (_, _) => { NewTab(); FocusCursor(); };
+        TabStrip.Children.Add(plus);
+    }
+
     // MARK: Opening
 
     private void Open(FileRow row)
@@ -165,6 +298,12 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.R when Down(VirtualKey.Control):
                 _ = Reload();
+                break;
+            case VirtualKey.T when Down(VirtualKey.Control):
+                NewTab();
+                break;
+            case VirtualKey.W when Down(VirtualKey.Control):
+                CloseTab(current);
                 break;
             case VirtualKey.Insert:
                 ToggleMark(moveDown: true);

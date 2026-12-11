@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace Dualis;
 
+public sealed record SavedTab(string Path, bool Pinned);
+public sealed record SavedPane(List<SavedTab> Tabs, int Active);
+
 /// What the window shows, kept between starts. Only UI state of this front end; the core has its own files.
-public sealed record Session(string Left, string Right, bool ActiveRight)
+public sealed record Session(SavedPane? Left, SavedPane? Right, bool ActiveRight)
 {
     private static readonly string File = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis", "windows-session.json");

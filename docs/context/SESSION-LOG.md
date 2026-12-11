@@ -196,3 +196,11 @@
 - The job JSON has no `touched` list, so the front end reloads both panes whenever a job ends. Worth adding to the wire format when volumes arrive.
 - `inspect-window.ps1`: `-Press <label>` invokes a button through UI Automation; `raw:+{F8}` sends a chord; job lines are printed.
 - Next in the brief's order: tabs, then navigation with volumes. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows step 2, part 4: tabs (Windows session)
+- `PaneTab` (folder, cursor row, pinned) and the tab list live in `PaneView`; one listing is shown at a time and a tab change lists again. `WrapPanel` is a small own panel, since WinUI has none; it gives the wrapping the Mac gets from `PaneCore.TabFlow`.
+- Session file now holds tabs per pane (`SavedPane`), saving pinned tabs plus the active one, the rule of `PaneCore` `Session.persistable`.
+- Ctrl+Tab is handled in the window before the plain Tab that changes panes.
+- `inspect-window.ps1` prints the tab bar per pane: `src*  [dst]` (star = pinned, brackets = active).
+- PowerShell gotcha: `... | Select-Object -First n` stops the script upstream, so its later steps (the picture) never run; capture the output in a variable first.
+- Next in the brief's order: navigation with volumes. Mac check of the `core/` changes still pending.

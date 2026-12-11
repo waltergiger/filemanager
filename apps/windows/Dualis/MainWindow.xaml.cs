@@ -78,34 +78,46 @@ public sealed partial class MainWindow : Window
         var session = await Session.Load();
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var forced = Environment.GetEnvironmentVariable("DUALIS_START");
-        var left = forced is not null ? CorePath.FromNative(forced) : session?.Left ?? home;
-        var right = session?.Right ?? home;
         if (session?.ActiveRight == true && forced is null) Activate(RightPane);
         restoring = true;
-        await Task.WhenAll(Open(LeftPane, left, home), Open(RightPane, right, home));
+        var left = forced is not null ? [new PaneTab { Path = CorePath.FromNative(forced) }] : Tabs(session?.Left);
+        await Task.WhenAll(LeftPane.Restore(left, forced is null ? session?.Left?.Active ?? 0 : 0, home),
+                           RightPane.Restore(Tabs(session?.Right), session?.Right?.Active ?? 0, home));
         restoring = false;
         active.FocusCursor();
     }
 
-    private bool restoring;
+    private static List<PaneTab> Tabs(SavedPane? saved) =>
+        saved?.Tabs?.Where(t => !string.IsNullOrEmpty(t.Path)).Select(t => new PaneTab { Path = t.Path, Pinned = t.Pinned }).ToList() ?? [];
 
-    /// A remembered folder may be gone; the pane then opens the user's folder instead of staying empty.
-    private static async Task Open(PaneView pane, string path, string fallback)
+    /// Only pinned tabs are permanent; the active tab is kept too so the pane reopens where it was (as on the Mac).
+    private static SavedPane Saved(PaneView pane)
     {
-        await pane.Navigate(path, null, takeFocus: false);
-        if (pane.Path != path && path != fallback) await pane.Navigate(fallback, null, takeFocus: false);
+        var kept = pane.Tabs.Select((tab, i) => (tab, i)).Where(x => x.tab.Pinned || x.i == pane.CurrentTab).ToList();
+        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab));
     }
+
+    private bool restoring;
 
     private void SaveSession()
     {
         if (restoring) return;
-        Session.Save(new Session(LeftPane.Path, RightPane.Path, active == RightPane));
+        Session.Save(new Session(Saved(LeftPane), Saved(RightPane), active == RightPane));
     }
+
+    private static bool Held(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         // Tab changes the pane; it must not wander through the controls of the window.
         if (e.Key != VirtualKey.Tab || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox || dialogOpen) return;
+        if (Held(VirtualKey.Control))
+        {
+            active.CycleTab(Held(VirtualKey.Shift) ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
         Activate(Other);
         active.FocusCursor();
         SaveSession();
