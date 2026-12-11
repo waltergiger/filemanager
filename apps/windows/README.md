@@ -15,7 +15,7 @@ Read [docs/context/WINDOWS.md](../../docs/context/WINDOWS.md) first.
 .\apps\windows\scripts\build.ps1 -Run
 ```
 The app looks for the core in this order: `DUALIS_CORE`, `dualisd.exe` next to `Dualis.exe`, the newest
-`core\.build\...\dualisd.exe` of this repository. `DUALIS_START` sets the folder the pane opens (default: the user's folder).
+`core\.build\...\dualisd.exe` of this repository. `DUALIS_START` sets the folder the left pane opens. `DUALIS_HOME` points the core at another support folder (a scratch profile for tests).
 
 ## Checking a build without the mouse
 `scripts\inspect-window.ps1` reads the running window through UI Automation (path line, status line, rows), can type
@@ -24,7 +24,7 @@ Keys are only sent while Dualis is the window in front.
 
 ## Layout
 - `Dualis/Core/CoreClient.cs`: starts the core, JSON-RPC client. `Core/CorePath.cs`: the core's path form (`/C:/Users/x`) and the Windows form shown to the user.
-- `Dualis/MainWindow.xaml(.cs)`: the window with its two panes. `Dualis/PaneView.xaml(.cs)`: one pane. `Dualis/FileRow.cs`: one line of a pane. `Dualis/Session.cs`: what is remembered between starts. `Dualis/JobRow.cs`: one line of the transfers strip. `Dualis/PaneTab.cs`, `Dualis/WrapPanel.cs`: a tab and the wrapping tab bar.
+- `Dualis/MainWindow.xaml(.cs)`: the window with its two panes. `Dualis/PaneView.xaml(.cs)`: one pane. `Dualis/FileRow.cs`: one line of a pane. `Dualis/Session.cs`: what is remembered between starts. `Dualis/JobRow.cs`: one line of the transfers strip. `Dualis/PaneTab.cs`, `Dualis/WrapPanel.cs`: a tab and the wrapping tab bar. `Dualis/NavigationView.xaml(.cs)`: the navigation beside a pane.
 - `Dualis/App.xaml`: the palette of `design/canvas/Main.dc.html`, dark and light.
 
 ## State

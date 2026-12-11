@@ -21,6 +21,14 @@ public sealed partial class PaneView : UserControl
     private DateTime typedAt;
 
     public string Path { get; private set; } = CorePath.Root;
+    /// "local" or the id of the mapped volume the pane is on.
+    public string Volume { get; private set; } = "local";
+    /// Gives the name of a volume for the path line; set by the window, which knows the volumes.
+    public Func<string, string?>? VolumeName { get; set; }
+    public bool IsLocal => Volume == "local";
+
+    private string Shown(string volume, string path) =>
+        volume == "local" ? CorePath.Display(path) : (VolumeName?.Invoke(volume) ?? volume) + ":" + path;
 
     private readonly List<PaneTab> tabs = [new PaneTab()];
     private int current;
@@ -43,6 +51,9 @@ public sealed partial class PaneView : UserControl
 
     public void Attach(CoreClient client) => core = client;
 
+    /// True while the volume is offline and the pane shows the last listing seen; nothing can be changed then.
+    public bool IsStale { get; private set; }
+
     public bool IsActive
     {
         set => PathBar.BorderBrush = (Brush)Application.Current.Resources[value ? "ActiveBarBrush" : "InactiveBarBrush"];
@@ -51,30 +62,37 @@ public sealed partial class PaneView : UserControl
     public void ShowMessage(string text) => StatusText.Text = text;
 
     /// Lists a folder and shows it; `select` names the row the cursor should land on.
-    public async Task Navigate(string target, string? select, bool takeFocus = true)
+    public async Task Navigate(string target, string? select, bool takeFocus = true, string? volume = null)
     {
         if (core is null) return;
+        var on = volume ?? Volume;
         var mine = ++generation;
-        StatusText.Text = "Reading " + CorePath.Display(target) + " …";
+        StatusText.Text = "Reading " + Shown(on, target) + " …";
         List<FileRow> listed;
+        bool stale;
         try
         {
-            var reply = await core.CallAsync("fs.list", new { path = target });
+            var reply = await core.CallAsync("fs.list", new { path = new { volume = on, path = target } });
+            stale = reply.TryGetProperty("stale", out var flag) && flag.ValueKind == JsonValueKind.True;
             // Parsing and sorting a large folder stays off the UI thread.
             listed = await Task.Run(() => Rows(reply, target));
         }
         catch (RpcException error)
         {
-            if (mine == generation) StatusText.Text = CorePath.Display(target) + ": " + error.Message;
+            if (mine == generation) StatusText.Text = Shown(on, target) + ": " + error.Message;
             return;
         }
         if (mine != generation) return;
 
+        Volume = on;
+        IsStale = stale;
         Path = target;
         rows = listed;
         tabs[current].Path = target;
+        tabs[current].Volume = on;
+        tabs[current].VolumeName = on == "local" ? null : VolumeName?.Invoke(on);
         ShowTabs();
-        PathText.Text = CorePath.Display(Path);
+        PathText.Text = Shown(Volume, Path);
         FileList.ItemsSource = rows;
         var index = select is null ? -1 : rows.FindIndex(r => r.Name == select);
         FileList.SelectedIndex = rows.Count == 0 ? -1 : Math.Max(index, 0);
@@ -133,7 +151,7 @@ public sealed partial class PaneView : UserControl
             return;
         }
         var folders = rows.Count(r => r.IsDirectory && !r.IsParent);
-        StatusText.Text = $"{folders} folders, {rows.Count(r => !r.IsDirectory)} files";
+        StatusText.Text = $"{folders} folders, {rows.Count(r => !r.IsDirectory)} files" + (IsStale ? " · offline: the last listing seen" : "");
     }
 
     // MARK: Tabs
@@ -145,17 +163,21 @@ public sealed partial class PaneView : UserControl
         tabs.AddRange(saved);
         if (tabs.Count == 0) tabs.Add(new PaneTab { Path = fallback });
         current = Math.Clamp(active, 0, tabs.Count - 1);
-        var wanted = tabs[current].Path;
+        var wanted = tabs[current];
         ShowTabs();
-        await Navigate(wanted, null, takeFocus: false);
-        if (Path != wanted && wanted != fallback) await Navigate(fallback, null, takeFocus: false);
+        await Navigate(wanted.Path, null, takeFocus: false, volume: wanted.Volume);
+        // A folder that is gone, or a volume that no longer exists, gives way to the user's folder.
+        if ((Path != wanted.Path || Volume != wanted.Volume) && !(wanted.Volume == "local" && wanted.Path == fallback))
+        {
+            await Navigate(fallback, null, takeFocus: false, volume: "local");
+        }
     }
 
     /// A new tab starts as a copy of the current one, cursor included, and is never pinned.
     public void NewTab()
     {
         tabs[current].Cursor = (FileList.SelectedItem as FileRow)?.Name;
-        tabs.Insert(current + 1, new PaneTab { Path = Path, Cursor = tabs[current].Cursor });
+        tabs.Insert(current + 1, new PaneTab { Volume = Volume, Path = Path, Cursor = tabs[current].Cursor, VolumeName = tabs[current].VolumeName });
         current++;
         ShowTabs();
         Navigated?.Invoke(this);
@@ -173,7 +195,7 @@ public sealed partial class PaneView : UserControl
         tabs.RemoveAt(index);
         if (index < current || current >= tabs.Count) current--;
         ShowTabs();
-        if (wasCurrent) _ = Navigate(tabs[current].Path, tabs[current].Cursor);
+        if (wasCurrent) _ = Navigate(tabs[current].Path, tabs[current].Cursor, volume: tabs[current].Volume);
         else Navigated?.Invoke(this);
     }
 
@@ -183,7 +205,7 @@ public sealed partial class PaneView : UserControl
         tabs[current].Cursor = (FileList.SelectedItem as FileRow)?.Name;
         current = index;
         ShowTabs();
-        _ = Navigate(tabs[current].Path, tabs[current].Cursor);
+        _ = Navigate(tabs[current].Path, tabs[current].Cursor, volume: tabs[current].Volume);
     }
 
     public void CycleTab(int step) => SwitchTab((current + step + tabs.Count) % tabs.Count);
@@ -364,12 +386,12 @@ public sealed partial class PaneView : UserControl
 
     private async Task NewFolder()
     {
-        if (core is null || Path == CorePath.Root) return;
+        if (core is null || IsStale || (IsLocal && Path == CorePath.Root)) return;
         var box = new TextBox { PlaceholderText = "Name", FontFamily = (FontFamily)Application.Current.Resources["Mono"] };
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "New folder in " + CorePath.Display(Path),
+            Title = "New folder in " + Shown(Volume, Path),
             Content = box,
             PrimaryButtonText = "Create",
             CloseButtonText = "Cancel",
@@ -392,7 +414,7 @@ public sealed partial class PaneView : UserControl
         }
         try
         {
-            await core.CallAsync("fs.mkdir", new { path = CorePath.Child(Path, name) });
+            await core.CallAsync("fs.mkdir", new { path = new { volume = Volume, path = CorePath.Child(Path, name) } });
         }
         catch (RpcException error)
         {

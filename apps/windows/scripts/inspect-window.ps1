@@ -78,6 +78,12 @@ foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List
     }
     $pane++
 }
+# Navigation rows are buttons; the one its pane is in has a ">" and a state other than online follows in brackets.
+$navs = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.AutomationId -like "Nav*" } | ForEach-Object {
+    $id = $_.Current.AutomationId
+    $(if ($id -like "NavCurrent*") { ">" } else { "" }) + $_.Current.Name + $(if ($id -match "-(.+)$") { " ($($Matches[1]))" } else { "" })
+})
+if ($navs.Count) { $half = [int]($navs.Count / 2); "nav left:  " + ($navs[0..($half - 1)] -join ", "); "nav right: " + ($navs[$half..($navs.Count - 1)] -join ", ") }
 $jobText = @(Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Job*" })
 foreach ($t in $jobText) { "$($t.Current.AutomationId): $($t.Current.Name)" }
 $buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -in "Pause","Resume","Cancel","Dismiss" } | ForEach-Object { $_.Current.Name })

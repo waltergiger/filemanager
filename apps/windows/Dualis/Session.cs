@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Dualis;
 
-public sealed record SavedTab(string Path, bool Pinned);
+public sealed record SavedTab(string Path, bool Pinned, string? Volume = null);
 public sealed record SavedPane(List<SavedTab> Tabs, int Active);
 
 /// What the window shows, kept between starts. Only UI state of this front end; the core has its own files.

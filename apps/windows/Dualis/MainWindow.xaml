@@ -15,15 +15,24 @@
             <TextBlock Text="Dualis" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource Fg0}" />
         </Grid>
 
+        <!-- Two blocks, as on the Mac: navigation + pane on the left, pane + navigation on the right. -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="1" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="1" />
+                <ColumnDefinition Width="190" />
             </Grid.ColumnDefinitions>
-            <local:PaneView x:Name="LeftPane" Grid.Column="0" />
-            <Border Grid.Column="1" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
-            <local:PaneView x:Name="RightPane" Grid.Column="2" />
+            <local:NavigationView x:Name="LeftNav" Grid.Column="0" />
+            <Border Grid.Column="1" Background="{ThemeResource Line}" />
+            <local:PaneView x:Name="LeftPane" Grid.Column="2" />
+            <Border Grid.Column="3" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
+            <local:PaneView x:Name="RightPane" Grid.Column="4" />
+            <Border Grid.Column="5" Background="{ThemeResource Line}" />
+            <local:NavigationView x:Name="RightNav" Grid.Column="6" />
         </Grid>
 
         <!-- Transfers strip: one line per background job; empty and invisible when nothing runs. -->

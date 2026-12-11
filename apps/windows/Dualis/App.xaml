@@ -21,6 +21,8 @@
                             <SolidColorBrush x:Key="Fg1" Color="#d7dce2" />
                             <SolidColorBrush x:Key="Fg2" Color="#c3cad3" />
                             <SolidColorBrush x:Key="Dim" Color="#8b939e" />
+                            <SolidColorBrush x:Key="Ok" Color="#3fb950" />
+                            <SolidColorBrush x:Key="Off" Color="#7d8590" />
                             <SolidColorBrush x:Key="Accent" Color="#4c9aff" />
                             <SolidColorBrush x:Key="ActiveBarBrush" Color="#4c9aff" />
                             <SolidColorBrush x:Key="InactiveBarBrush" Color="#262b31" />
@@ -43,6 +45,8 @@
                             <SolidColorBrush x:Key="Fg1" Color="#24292f" />
                             <SolidColorBrush x:Key="Fg2" Color="#39424c" />
                             <SolidColorBrush x:Key="Dim" Color="#4b545e" />
+                            <SolidColorBrush x:Key="Ok" Color="#1a7f37" />
+                            <SolidColorBrush x:Key="Off" Color="#6e7781" />
                             <SolidColorBrush x:Key="Accent" Color="#0969da" />
                             <SolidColorBrush x:Key="ActiveBarBrush" Color="#0969da" />
                             <SolidColorBrush x:Key="InactiveBarBrush" Color="#d5dae0" />

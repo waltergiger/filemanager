@@ -204,3 +204,10 @@
 - `inspect-window.ps1` prints the tab bar per pane: `src*  [dst]` (star = pinned, brackets = active).
 - PowerShell gotcha: `... | Select-Object -First n` stops the script upstream, so its later steps (the picture) never run; capture the output in a variable first.
 - Next in the brief's order: navigation with volumes. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows step 2, part 5: navigation and volume-aware panes (Windows session)
+- `core/`: `places.list` in the dispatcher (the Mac app calls `localPlaces()` in-process; a front end on RPC needs the method), documented in HEADLESS.md, with `PlacesTests`.
+- `NavigationView`: rows are Buttons so UI Automation can press them (`inspect-window.ps1 -Press Documents`); the app runs against a scratch profile with `DUALIS_HOME`, which `dualisd` inherits.
+- A location in the front end is now volume id + path (`PaneView.Volume`, `PaneTab.Volume`, `SavedTab.Volume`); all RPC calls pass `{volume, path}`.
+- Limits of this step are in STATUS.md: nothing on an online network volume could be run on Windows.
+- Next in the brief's order: the connect sheet. It only becomes useful once a network provider builds on Windows; SFTP or WebDAV would be the first candidates. Mac check of the `core/` changes still pending.

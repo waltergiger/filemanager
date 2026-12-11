@@ -37,6 +37,7 @@ Cancel a running request with the notification `$/cancel {"id": <request id>}`; 
 |---|---|---|
 | `core.info` | — | name, protocol version, pid, method list |
 | `fs.list` | `path` | `entries[]` (`name`, `kind` file/dir/other, `size`, `modified`, `mode`, `link`), `stale` |
+| `places.list` | — | `name`, `path`, `group` favorite/volume: the user's folders and the local drives |
 | `fs.stat` · `fs.mkdir` · `fs.head` | `path` (`maxBytes`) | entry · true · `base64`, `text` |
 | `volumes.list` | — | `id`, `name`, `protocol`, `url`, `state`, `detail`, `latencyMs` |
 | `volumes.add` · `volumes.test` | `url`, `name`, `secret`, `keyPath`, `passwordAuth`, `requireEncryption`, `nfsVersion` (3 or 4), `plainHTTP`, `acceptUntrustedCertificate` | volume status (`fingerprint` for test) |

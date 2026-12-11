@@ -169,7 +169,7 @@ public actor ServiceDispatcher {
     // MARK: Methods
 
     public static let methods = [
-        "core.info", "fs.list", "fs.stat", "fs.mkdir", "fs.head",
+        "core.info", "fs.list", "fs.stat", "fs.mkdir", "fs.head", "places.list",
         "volumes.list", "volumes.add", "volumes.remove", "volumes.rename", "volumes.retry", "volumes.test",
         "jobs.submit", "jobs.list", "jobs.wait", "jobs.pause", "jobs.resume", "jobs.cancel", "jobs.dismiss",
         "tools.find", "tools.checksum", "tools.compare", "tools.sync.scan", "tools.sync.apply", "tools.rename.plan", "tools.rename.apply",
@@ -197,6 +197,12 @@ public actor ServiceDispatcher {
             let limit = min(max(params["maxBytes"].int ?? 65_536, 1), 8 << 20)
             let data = try await service.readHead(try await resolve(params["path"]), maxBytes: limit)
             return ["base64": .string(data.base64EncodedString()), "text": String(data: data, encoding: .utf8).map { .string($0) } ?? nil]
+
+        case "places.list":
+            // The local side of a navigation: the user's folders and the drives, for front ends that cannot link the core.
+            return .array(service.localPlaces().map {
+                ["name": .string($0.name), "path": .string($0.path), "group": .string($0.group == .favorite ? "favorite" : "volume")]
+            })
 
         case "volumes.list":
             return .array(volumes.map(json))

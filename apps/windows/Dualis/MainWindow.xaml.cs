@@ -13,6 +13,8 @@ public sealed partial class MainWindow : Window
     private CoreClient? core;
     private PaneView active;
     private readonly ObservableCollection<JobRow> jobs = [];
+    private IReadOnlyList<Place> places = [];
+    private IReadOnlyList<VolumeInfo> volumes = [];
 
     public MainWindow()
     {
@@ -20,16 +22,32 @@ public sealed partial class MainWindow : Window
         active = LeftPane;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 820));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1700, 860));
         Closed += (_, _) => core?.Dispose();
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState != WindowActivationState.Deactivated) active.FocusCursor();
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            active.FocusCursor();
+            // A stick may have been plugged in or pulled while the window was in the background.
+            _ = LoadPlaces();
         };
         foreach (var pane in Panes)
         {
             pane.Entered += Activate;
-            pane.Navigated += _ => SaveSession();
+            pane.Navigated += p =>
+            {
+                Nav(p).Follow(p.Volume, p.Path);
+                SaveSession();
+            };
+            pane.VolumeName = id => volumes.FirstOrDefault(v => v.Id == id)?.Name;
+            var nav = Nav(pane);
+            nav.Open += (volume, path) =>
+            {
+                Activate(pane);
+                _ = pane.Navigate(path, null, volume: volume);
+            };
+            nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
+            nav.Remove += volume => _ = RemoveVolume(volume);
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
         }
         Activate(LeftPane);
@@ -71,9 +89,11 @@ public sealed partial class MainWindow : Window
         core.Notification += (method, data) =>
         {
             if (method == "jobs.changed") DispatcherQueue.TryEnqueue(() => ShowJobs(data));
+            if (method == "volumes.changed") DispatcherQueue.TryEnqueue(() => ShowVolumes(data));
         };
         // Runs for as long as the core lives; its answer never comes, the events do.
-        _ = core.CallAsync("events.subscribe", new { topics = new[] { "jobs" } });
+        _ = core.CallAsync("events.subscribe", new { topics = new[] { "jobs", "volumes" } });
+        await LoadPlaces();
 
         var session = await Session.Load();
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -88,13 +108,13 @@ public sealed partial class MainWindow : Window
     }
 
     private static List<PaneTab> Tabs(SavedPane? saved) =>
-        saved?.Tabs?.Where(t => !string.IsNullOrEmpty(t.Path)).Select(t => new PaneTab { Path = t.Path, Pinned = t.Pinned }).ToList() ?? [];
+        saved?.Tabs?.Where(t => !string.IsNullOrEmpty(t.Path)).Select(t => new PaneTab { Volume = t.Volume ?? "local", Path = t.Path, Pinned = t.Pinned }).ToList() ?? [];
 
     /// Only pinned tabs are permanent; the active tab is kept too so the pane reopens where it was (as on the Mac).
     private static SavedPane Saved(PaneView pane)
     {
         var kept = pane.Tabs.Select((tab, i) => (tab, i)).Where(x => x.tab.Pinned || x.i == pane.CurrentTab).ToList();
-        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab));
+        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab));
     }
 
     private bool restoring;
@@ -128,7 +148,7 @@ public sealed partial class MainWindow : Window
 
     private bool dialogOpen;
 
-    private static object Local(string path) => new { volume = "local", path };
+    private static object At(string volume, string path) => new { volume, path };
 
     /// F5, F6, F8: asks once, then hands the work to the core as a background job.
     private async Task Run(FileOperation operation, PaneView source)
@@ -136,7 +156,14 @@ public sealed partial class MainWindow : Window
         if (core is null || dialogOpen) return;
         var target = source == LeftPane ? RightPane : LeftPane;
         var chosen = source.Chosen();
-        if (chosen.Count == 0 || source.Path == CorePath.Root)
+        // Servers have no Recycle Bin; there F8 deletes for good, and says so.
+        if (operation == FileOperation.Trash && !source.IsLocal) operation = FileOperation.Delete;
+        if (source.IsStale || (operation is FileOperation.Copy or FileOperation.Move && target.IsStale))
+        {
+            source.ShowMessage("The volume is offline; this is the last listing seen");
+            return;
+        }
+        if (chosen.Count == 0 || (source.IsLocal && source.Path == CorePath.Root))
         {
             source.ShowMessage("Nothing to " + operation.ToString().ToLowerInvariant() + " here");
             return;
@@ -144,7 +171,7 @@ public sealed partial class MainWindow : Window
         var transfers = operation is FileOperation.Copy or FileOperation.Move;
         if (transfers)
         {
-            var problem = Refusal(source.Path, chosen, target.Path);
+            var problem = Refusal(source, chosen, target);
             if (problem is not null)
             {
                 source.ShowMessage(problem);
@@ -170,7 +197,7 @@ public sealed partial class MainWindow : Window
                 dialog.Content = new StackPanel
                 {
                     Spacing = 12,
-                    Children = { new TextBlock { Text = "to " + CorePath.Display(target.Path), TextWrapping = TextWrapping.Wrap }, conflict },
+                    Children = { new TextBlock { Text = "to " + (target.IsLocal ? CorePath.Display(target.Path) : target.Path), TextWrapping = TextWrapping.Wrap }, conflict },
                 };
                 break;
             case FileOperation.Trash:
@@ -189,7 +216,7 @@ public sealed partial class MainWindow : Window
         source.FocusCursor();
         if (answer != ContentDialogResult.Primary) return;
 
-        var sources = chosen.Select(row => Local(CorePath.Child(source.Path, row.Name))).ToArray();
+        var sources = chosen.Select(row => At(source.Volume, CorePath.Child(source.Path, row.Name))).ToArray();
         try
         {
             if (transfers)
@@ -198,7 +225,7 @@ public sealed partial class MainWindow : Window
                 {
                     kind = operation == FileOperation.Copy ? "copy" : "move",
                     sources,
-                    destination = Local(target.Path),
+                    destination = At(target.Volume, target.Path),
                     conflict = new[] { "skip", "overwrite", "keepBoth" }[Math.Max(conflict.SelectedIndex, 0)],
                 });
             }
@@ -214,9 +241,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// Why a copy or move makes no sense, or null. The same rules as the Mac app's drops (PaneCore.DropRules).
-    private static string? Refusal(string from, List<FileRow> chosen, string to)
+    private static string? Refusal(PaneView source, List<FileRow> chosen, PaneView target)
     {
-        if (to == CorePath.Root) return "The other pane shows the drive list; open a folder there first";
+        string from = source.Path, to = target.Path;
+        if (target.IsLocal && to == CorePath.Root) return "The other pane shows the drive list; open a folder there first";
+        if (source.Volume != target.Volume) return null;
         if (to == from) return "Both panes show the same folder";
         foreach (var row in chosen.Where(r => r.IsDirectory))
         {
@@ -224,6 +253,80 @@ public sealed partial class MainWindow : Window
             if (to == folder || to.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)) return $"\"{row.Name}\" cannot go into itself";
         }
         return null;
+    }
+
+    // MARK: Navigation
+
+    private NavigationView Nav(PaneView pane) => pane == LeftPane ? LeftNav : RightNav;
+
+    private void ShowNavigation()
+    {
+        foreach (var pane in Panes)
+        {
+            Nav(pane).Show(places, volumes);
+            Nav(pane).Follow(pane.Volume, pane.Path);
+        }
+    }
+
+    private async Task LoadPlaces()
+    {
+        if (core is null) return;
+        try
+        {
+            var reply = await core.CallAsync("places.list");
+            var listed = reply.EnumerateArray().Select(p => new Place(p.GetProperty("name").GetString() ?? "", p.GetProperty("path").GetString() ?? "",
+                                                                       p.GetProperty("group").GetString() == "volume")).ToList();
+            if (listed.SequenceEqual(places)) return;
+            places = listed;
+            ShowNavigation();
+        }
+        catch (RpcException)
+        {
+        }
+    }
+
+    private void ShowVolumes(JsonElement all)
+    {
+        if (all.ValueKind != JsonValueKind.Array) return;
+        var before = volumes;
+        volumes = all.EnumerateArray().Select(VolumeInfo.From).ToList();
+        ShowNavigation();
+        // A pane on a volume that just went away or came back shows the matching state: stale listing or live again.
+        foreach (var pane in Panes.Where(p => !p.IsLocal))
+        {
+            var was = before.FirstOrDefault(v => v.Id == pane.Volume)?.IsOnline;
+            var now = volumes.FirstOrDefault(v => v.Id == pane.Volume)?.IsOnline;
+            if (was != now) _ = pane.Reload();
+        }
+    }
+
+    private async Task VolumeCall(string method, VolumeInfo volume)
+    {
+        if (core is null) return;
+        try { await core.CallAsync(method, new { volume = volume.Id }); } catch (RpcException error) { active.ShowMessage(error.Message); }
+    }
+
+    private async Task RemoveVolume(VolumeInfo volume)
+    {
+        if (dialogOpen) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.ActualTheme,
+            Title = $"Remove \"{volume.Name}\"?",
+            Content = new TextBlock { Text = volume.Url + "\nThe mapping and its stored password are removed. Nothing on the server changes.", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Remove",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        dialogOpen = true;
+        ContentDialogResult answer;
+        try { answer = await dialog.ShowAsync(); } finally { dialogOpen = false; }
+        active.FocusCursor();
+        if (answer != ContentDialogResult.Primary) return;
+        var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        foreach (var pane in Panes.Where(p => p.Volume == volume.Id)) _ = pane.Navigate(home, null, takeFocus: false, volume: "local");
+        await VolumeCall("volumes.remove", volume);
     }
 
     // MARK: Transfers strip
