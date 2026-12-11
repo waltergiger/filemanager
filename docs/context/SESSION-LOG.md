@@ -225,3 +225,11 @@
 - Bug found by running it: disabling the buttons during a try moved the focus to Cancel, and the next Enter closed the sheet. The buttons now stay enabled and a `busy` flag ignores a second press; after a failure the focus goes to the field to correct.
 - The address is the single source: the core's `VolumeRecord.parse` decides the protocol, the sheet only adds the user from its own field when the address has none.
 - Still open from the brief's list: the rest of STATUS.md (rename, view/edit, tools, settings, light-mode switch, folder tree, drag and drop) and the Windows-only pieces (global hotkey, clipboard, shell menu, installer). Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows app: rename, viewer, editor, open (Windows session)
+- Rename goes through `tools.rename.apply` with one proposal, so the core's clash check and case-only rule apply; the front end only rejects characters Windows forbids.
+- `ViewerWindow` is a second window of the same process built in code; it reads `fs.head` (1 MB) and renders a hex dump off the UI thread when the bytes are not UTF-8 or contain a zero byte.
+- Programs are started on a worker thread (`Process.Start`), F4 with `notepad.exe` and the file as one argument, Enter through the shell.
+- `inspect-window.ps1`: finds the main window by its title (a second window made `MainWindowHandle` point at the viewer), accepts keys while any window of the app is in front, and prints the viewer's note and the start of its text.
+- Test hygiene: Enter on a file starts whatever Windows has for it; the test closed the Notepad and the "Open with" dialog it had caused, after checking that no Notepad was open before.
+- Next candidates: tools (find, multi-rename, sync, compare, checksums), settings with the light-mode switch, folder tree, drag and drop, then the Windows-only pieces. Mac check of the `core/` changes still pending.

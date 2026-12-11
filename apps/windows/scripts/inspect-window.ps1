@@ -16,6 +16,7 @@ using System.Runtime.InteropServices;
 public static class DualisWin32 {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int processId);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
@@ -24,16 +25,30 @@ public static class DualisWin32 {
 
 $process = Get-Process Dualis -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 if (-not $process) { Write-Error "Dualis is not running."; exit 1 }
-$handle = $process.MainWindowHandle
+# The process may own several windows (the F3 viewer); the main one is titled exactly "Dualis".
+$windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,
+    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)))
+$main = $windows | Where-Object { $_.Current.Name -eq "Dualis" } | Select-Object -First 1
+if (-not $main) { Write-Error "The Dualis main window was not found."; exit 1 }
+$handle = [IntPtr]$main.Current.NativeWindowHandle
+
+# True while the window in front belongs to Dualis: the main window or one of its own (the F3 viewer).
+function Test-Front {
+    $owner = 0
+    [DualisWin32]::GetWindowThreadProcessId([DualisWin32]::GetForegroundWindow(), [ref]$owner) | Out-Null
+    $owner -eq $process.Id
+}
 
 if ($Keys) {
     # Typed keys go to whatever window is in front, so nothing is sent unless that window is Dualis.
-    try { [System.Windows.Automation.AutomationElement]::FromHandle($handle).SetFocus() } catch {}
-    [DualisWin32]::SetForegroundWindow($handle) | Out-Null
+    if (-not (Test-Front)) {
+        try { [System.Windows.Automation.AutomationElement]::FromHandle($handle).SetFocus() } catch {}
+        [DualisWin32]::SetForegroundWindow($handle) | Out-Null
+    }
     Start-Sleep -Milliseconds 400
-    if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis could not be brought to the front; no keys were sent."; exit 1 }
+    if (-not (Test-Front)) { Write-Error "Dualis could not be brought to the front; no keys were sent."; exit 1 }
     foreach ($key in $Keys.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
-        if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis lost the front; stopped sending keys."; exit 1 }
+        if (-not (Test-Front)) { Write-Error "Dualis lost the front; stopped sending keys."; exit 1 }
         # A name is a SendKeys key ("DOWN", "F7"); "text:abc" types the letters; "raw:+{F8}" is SendKeys syntax as it is.
         if ($key.StartsWith("raw:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(4)) }
         elseif ($key.StartsWith("text:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(5)) } else { [System.Windows.Forms.SendKeys]::SendWait("{$key}") }
@@ -94,6 +109,19 @@ if ($Press) {
     if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed: $Press" } else { "no button named $Press" }
 }
 foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Window))) { "dialog: $($t.Current.Name)" }
+
+# Other windows of the app (the F3 viewer): title, note line and the start of the text.
+$others = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,
+    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)))
+foreach ($w in $others) {
+    if ($w.Current.NativeWindowHandle -eq [int]$handle) { continue }
+    "window: $($w.Current.Name)"
+    foreach ($t in (Find-All $w ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -eq "ViewerNote" })) { "  note: $($t.Current.Name)" }
+    foreach ($e in (Find-All $w ([System.Windows.Automation.ControlType]::Edit) | Where-Object { $_.Current.AutomationId -eq "ViewerText" })) {
+        $value = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        "  text: " + ($value.Substring(0, [Math]::Min(160, $value.Length)) -replace "[\r\n]+", " / ")
+    }
+}
 
 if ($Picture) {
     $rect = New-Object DualisWin32+RECT

@@ -290,6 +290,7 @@ public sealed partial class PaneView : UserControl
     {
         if (row.IsParent) GoUp();
         else if (row.IsDirectory) _ = Navigate(CorePath.Child(Path, row.Name), null);
+        else Launch(row, edit: false);
     }
 
     private void GoUp()
@@ -335,6 +336,16 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.F7:
                 _ = NewFolder();
+                break;
+            case VirtualKey.F2:
+            case VirtualKey.F6 when Down(VirtualKey.Shift):
+                _ = Rename();
+                break;
+            case VirtualKey.F3 when FileList.SelectedItem is FileRow { IsDirectory: false } file:
+                _ = View(file);
+                break;
+            case VirtualKey.F4 when FileList.SelectedItem is FileRow { IsDirectory: false } file:
+                Launch(file, edit: true);
                 break;
             case VirtualKey.F5:
                 OperationRequested?.Invoke(this, FileOperation.Copy);
@@ -382,7 +393,102 @@ public sealed partial class PaneView : UserControl
         e.Handled = true;
     }
 
-    // MARK: New folder
+    // MARK: View, edit, open
+
+    private async Task View(FileRow row)
+    {
+        if (core is null) return;
+        var viewer = new ViewerWindow(row.Name, ActualTheme);
+        viewer.Activate();
+        await viewer.Load(core, Volume, CorePath.Child(Path, row.Name), row.Size);
+    }
+
+    /// Enter opens a file with the program Windows has for it; F4 opens it in the editor. Only files on this PC:
+    /// a file on a server would have to be fetched first.
+    private void Launch(FileRow row, bool edit)
+    {
+        if (!IsLocal)
+        {
+            StatusText.Text = (edit ? "Editing" : "Opening") + " a file on a server is not possible yet; F3 shows it";
+            return;
+        }
+        var file = CorePath.Display(CorePath.Child(Path, row.Name));
+        var queue = DispatcherQueue;
+        // Starting a program can take a while (first use, slow disk); it must not hold the window.
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var start = edit
+                    ? new System.Diagnostics.ProcessStartInfo("notepad.exe") { UseShellExecute = false, ArgumentList = { file } }
+                    : new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true };
+                System.Diagnostics.Process.Start(start)?.Dispose();
+            }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                queue.TryEnqueue(() => StatusText.Text = row.Name + ": " + error.Message);
+            }
+        });
+    }
+
+    // MARK: Rename
+
+    private static readonly char[] Forbidden = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+
+    private async Task Rename()
+    {
+        if (core is null || IsStale || FileList.SelectedItem is not FileRow row || row.IsParent || (IsLocal && Path == CorePath.Root)) return;
+        var box = new TextBox { Text = row.Name, FontFamily = (FontFamily)Application.Current.Resources["Mono"], IsSpellCheckEnabled = false };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "RenameBox");
+        // The stem is selected, so typing keeps the extension.
+        box.Loaded += (_, _) => box.Select(0, row.Stem.Length);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Rename",
+            Content = box,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = ActualTheme,
+        };
+        var answer = await dialog.ShowAsync();
+        var name = box.Text.Trim();
+        if (answer != ContentDialogResult.Primary || name.Length == 0 || name == row.Name)
+        {
+            FocusCursor();
+            return;
+        }
+        if (name.IndexOfAny(Forbidden) >= 0 || name is "." or "..")
+        {
+            StatusText.Text = $"\"{name}\" cannot be used as a name";
+            FocusCursor();
+            return;
+        }
+        try
+        {
+            var reply = await core.CallAsync("tools.rename.apply", new
+            {
+                folder = new { volume = Volume, path = Path },
+                proposals = new[] { new { old = row.Name, @new = name } },
+            });
+            var failures = reply.GetProperty("failures").EnumerateArray().Select(f => f.GetString()).ToList();
+            if (failures.Count > 0)
+            {
+                StatusText.Text = failures[0] ?? "The name could not be changed";
+                FocusCursor();
+                return;
+            }
+        }
+        catch (RpcException error)
+        {
+            StatusText.Text = error.Message;
+            FocusCursor();
+            return;
+        }
+        await Navigate(Path, name);
+    }
+
 
     private async Task NewFolder()
     {
@@ -406,7 +512,7 @@ public sealed partial class PaneView : UserControl
             return;
         }
         // A name with a separator would create somewhere else than the pane shows.
-        if (name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 || name is "." or "..")
+        if (name.IndexOfAny(Forbidden) >= 0 || name is "." or "..")
         {
             StatusText.Text = $"\"{name}\" cannot be used as a name";
             FocusCursor();
