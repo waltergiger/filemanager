@@ -32,34 +32,43 @@ if ($Keys) {
     if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis could not be brought to the front; no keys were sent."; exit 1 }
     foreach ($key in $Keys.Split(" ", [StringSplitOptions]::RemoveEmptyEntries)) {
         if ([DualisWin32]::GetForegroundWindow() -ne $handle) { Write-Error "Dualis lost the front; stopped sending keys."; exit 1 }
-        [System.Windows.Forms.SendKeys]::SendWait("{$key}")
+        # A name is a SendKeys key ("DOWN", "F7"); "text:abc" types the letters.
+        if ($key.StartsWith("text:")) { [System.Windows.Forms.SendKeys]::SendWait($key.Substring(5)) } else { [System.Windows.Forms.SendKeys]::SendWait("{$key}") }
         Start-Sleep -Milliseconds 120
     }
     Start-Sleep -Milliseconds 800
 }
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
-$texts = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
-$byId = @{}
-foreach ($t in $texts) { if ($t.Current.AutomationId) { $byId[$t.Current.AutomationId] = $t.Current.Name } }
-"path:   $($byId['PathText'])"
-"status: $($byId['StatusText'])"
-
-$items = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)))
-"rows realized: $($items.Count)"
-$shown = 0
-foreach ($item in $items) {
-    if ($shown -ge $Rows) { break }
-    $cells = $item.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
-    $selected = $false
-    try { $selected = $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } catch {}
-    $line = ($cells | ForEach-Object { $_.Current.Name }) -join " | "
-    "{0} {1}" -f $(if ($selected) { ">" } else { " " }), $line
-    $shown++
+function Find-All($element, $type) {
+    $element.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)))
 }
+$paths = @(); $states = @()
+foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text))) {
+    if ($t.Current.AutomationId -eq "PathText") { $paths += $t.Current.Name }
+    if ($t.Current.AutomationId -eq "StatusText") { $states += $t.Current.Name }
+}
+# One list per pane, left first.
+$pane = 0
+foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List))) {
+    $items = Find-All $list ([System.Windows.Automation.ControlType]::ListItem)
+    $focused = @($items | Where-Object { $_.Current.HasKeyboardFocus }).Count -gt 0 -or $list.Current.HasKeyboardFocus
+    "--- pane $pane$(if ($focused) { ' (keyboard)' })"
+    "path:   $($paths[$pane])"
+    "status: $($states[$pane])"
+    $shown = 0
+    foreach ($item in $items) {
+        if ($shown -ge $Rows) { break }
+        $selected = $false
+        try { $selected = $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } catch {}
+        $line = ((Find-All $item ([System.Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current.Name }) -join " | "
+        "{0} {1}" -f $(if ($selected) { ">" } else { " " }), $line
+        $shown++
+    }
+    $pane++
+}
+foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Window))) { "dialog: $($t.Current.Name)" }
 
 if ($Picture) {
     $rect = New-Object DualisWin32+RECT

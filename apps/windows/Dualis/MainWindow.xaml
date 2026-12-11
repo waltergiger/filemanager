@@ -4,76 +4,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Dualis"
     Title="Dualis">
-    <Grid x:Name="Root" Background="{ThemeResource Bg0}">
+    <Grid x:Name="Root" Background="{ThemeResource Bg0}" PreviewKeyDown="Root_PreviewKeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="46" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarArea" Grid.Row="0" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
             <TextBlock Text="Dualis" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource Fg0}" />
         </Grid>
 
-        <Border Grid.Row="1" Background="{ThemeResource Bg1}" BorderBrush="{ThemeResource Accent}" BorderThickness="0,2,0,0" Padding="10,6">
-            <TextBlock x:Name="PathText" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{ThemeResource Link}" TextTrimming="CharacterEllipsis" />
-        </Border>
-
-        <Grid Grid.Row="2" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,1" Padding="10,4">
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="70" />
-                <ColumnDefinition Width="100" />
-                <ColumnDefinition Width="150" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Name" FontSize="11" Foreground="{ThemeResource Dim}" />
-            <TextBlock Grid.Column="1" Text="Ext" FontSize="11" Foreground="{ThemeResource Dim}" />
-            <TextBlock Grid.Column="2" Text="Size" FontSize="11" Foreground="{ThemeResource Dim}" HorizontalAlignment="Right" />
-            <TextBlock Grid.Column="3" Text="Modified" FontSize="11" Foreground="{ThemeResource Dim}" Margin="16,0,0,0" />
+            <local:PaneView x:Name="LeftPane" Grid.Column="0" />
+            <Border Grid.Column="1" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
+            <local:PaneView x:Name="RightPane" Grid.Column="2" />
         </Grid>
-
-        <ListView x:Name="FileList" Grid.Row="3" SelectionMode="Single" IsDoubleTapEnabled="True"
-                  DoubleTapped="FileList_DoubleTapped" PreviewKeyDown="FileList_PreviewKeyDown" Padding="0">
-            <ListView.Resources>
-                <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="Transparent" />
-                <CornerRadius x:Key="ListViewItemCornerRadius">0</CornerRadius>
-            </ListView.Resources>
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                    <Setter Property="MinHeight" Value="24" />
-                    <!-- The cursor bar is the focus mark; the system rectangle on top of it would be a second one. -->
-                    <Setter Property="UseSystemFocusVisuals" Value="False" />
-                    <Setter Property="Padding" Value="10,0" />
-                    <Setter Property="Margin" Value="0" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="local:FileRow">
-                    <Grid Height="24">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="70" />
-                            <ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="150" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{x:Bind NameBrush}" FontWeight="{x:Bind NameWeight}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Ext}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource Fg2}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource Fg2}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="3" Text="{x:Bind ModifiedText}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource Dim}" Margin="16,0,0,0" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-
-        <Border Grid.Row="4" Background="{ThemeResource Bg1}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="10,5">
-            <TextBlock x:Name="StatusText" FontSize="11" Foreground="{ThemeResource Dim}" TextTrimming="CharacterEllipsis" />
-        </Border>
     </Grid>
 </Window>

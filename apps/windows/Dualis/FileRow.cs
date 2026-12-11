@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Text;
@@ -8,13 +9,29 @@ using Windows.UI.Text;
 namespace Dualis;
 
 /// One line of a pane.
-public sealed class FileRow
+public sealed class FileRow : INotifyPropertyChanged
 {
+    private bool isMarked;
+
     public string Name { get; init; } = "";
     public bool IsDirectory { get; init; }
     public bool IsParent { get; init; }
     public long Size { get; init; }
     public double Modified { get; init; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public bool IsMarked
+    {
+        get => isMarked;
+        set
+        {
+            if (isMarked == value) return;
+            isMarked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NameBrush)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DetailBrush)));
+        }
+    }
 
     // A leading dot is part of the name, not an extension (the same rule as Entry.ext in the core).
     private int Dot => IsDirectory ? -1 : Name.LastIndexOf('.');
@@ -26,10 +43,12 @@ public sealed class FileRow
         ? DateTimeOffset.FromUnixTimeMilliseconds((long)(Modified * 1000)).LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
         : "";
 
-    public Brush NameBrush => (Brush)Application.Current.Resources[IsDirectory ? "DirectoryNameBrush" : "FileNameBrush"];
+    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    public Brush NameBrush => Themed(isMarked ? "Mark" : IsDirectory ? "DirectoryNameBrush" : "FileNameBrush");
+    public Brush DetailBrush => Themed(isMarked ? "Mark" : "Fg2");
     public FontWeight NameWeight => IsDirectory ? FontWeights.SemiBold : FontWeights.Normal;
 
-    public static FileRow Parent { get; } = new() { Name = "..", IsDirectory = true, IsParent = true };
+    public static FileRow Parent => new() { Name = "..", IsDirectory = true, IsParent = true };
 
     public static FileRow From(JsonElement entry) => new()
     {
@@ -39,7 +58,7 @@ public sealed class FileRow
         Modified = entry.TryGetProperty("modified", out var modified) && modified.TryGetDouble(out var seconds) ? seconds : 0,
     };
 
-    private static string FormatSize(long bytes)
+    public static string FormatSize(long bytes)
     {
         if (bytes < 1000) return bytes + " B";
         string[] units = ["KB", "MB", "GB", "TB", "PB"];
