@@ -182,3 +182,10 @@
 - WinUI gotchas: colour overrides for controls must sit in a dictionary merged *after* `XamlControlsResources`, the app's own theme dictionaries lose against it; a ListView that was just filled must lay out and focus the row container, focusing the list leaves the arrow keys dead; `UseSystemFocusVisuals=False` on the row removes the second focus mark.
 - Checking without the mouse: `apps/windows/scripts/inspect-window.ps1` reads the window through UI Automation and takes its picture with `PrintWindow`. WinUI ignores posted key messages; real key input is only sent after confirming Dualis is the foreground window.
 - Pending: Mac build and tests of the `core/` changes. Next: second pane and keyboard (Tab, F-keys), then jobs.
+
+## 2026-12-11 — Windows step 2, part 2: two panes and keyboard (Windows session)
+- `PaneView` (UserControl) holds list, path line and status line; `MainWindow` hosts two of them, tracks the active one and handles Tab before the controls see it.
+- Marking (Insert, Space), type-ahead through `CharacterReceived`, F7 through a `ContentDialog`, session file written in the background after every navigation.
+- `inspect-window.ps1` now prints both panes, which one has the keyboard, and open dialogs; `text:abc` types letters.
+- Tooling gotcha in this session: the shell's `/tmp` is not the `/tmp` Python sees on Windows; a docs update silently missed a commit because of it.
+- Next: copy, move and delete as jobs (F5, F6, F8) with the transfers strip. Mac check of the `core/` changes still pending.

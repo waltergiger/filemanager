@@ -19,13 +19,13 @@ The app looks for the core in this order: `DUALIS_CORE`, `dualisd.exe` next to `
 
 ## Checking a build without the mouse
 `scripts\inspect-window.ps1` reads the running window through UI Automation (path line, status line, rows), can type
-keys into it, and saves a picture: `.\apps\windows\scripts\inspect-window.ps1 -Keys "DOWN DOWN ENTER" -Picture out.png`.
+keys into it, and saves a picture: `.\apps\windows\scripts\inspect-window.ps1 -Keys "DOWN DOWN ENTER text:abc" -Picture out.png`.
 Keys are only sent while Dualis is the window in front.
 
 ## Layout
 - `Dualis/Core/CoreClient.cs`: starts the core, JSON-RPC client. `Core/CorePath.cs`: the core's path form (`/C:/Users/x`) and the Windows form shown to the user.
-- `Dualis/MainWindow.xaml(.cs)`: the window. `Dualis/FileRow.cs`: one line of a pane.
+- `Dualis/MainWindow.xaml(.cs)`: the window with its two panes. `Dualis/PaneView.xaml(.cs)`: one pane. `Dualis/FileRow.cs`: one line of a pane. `Dualis/Session.cs`: what is remembered between starts.
 - `Dualis/App.xaml`: the palette of `design/canvas/Main.dc.html`, dark and light.
 
 ## State
-One pane that lists local folders. See `docs/context/STATUS.md` for what works and what was checked.
+Two panes on local folders with keyboard navigation, marking and new folder; no file operations yet. See `docs/context/STATUS.md` for what works and what was checked.
