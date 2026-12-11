@@ -289,3 +289,9 @@
 - Tooling: a shell here-document turned `\\` into `\` inside a Swift test once more; paths in tests are now written with forward slashes.
 - Windows tests: 81 pass, 10 skipped (the WebDAV suites need their server), 20 fail for the known reasons.
 - **Pending: Mac check of the core changes after 023529e** (`cd core && swift test`, `./apps/macos/scripts/make-app.sh`). Expected on the Mac: 125 tests (122 plus three; the fourth new test is Windows-only).
+
+## 2026-12-12 — Mac check of the core changes after 023529e (Mac session)
+- Pulled up to a980988. `cd core && swift build && swift test`: builds, 125 tests pass without servers, as expected.
+- `./apps/macos/scripts/make-app.sh`: bundle built, signature verifies. Dualis restarted from it; `dualisctl ls ~` answers through its socket; the three SMB volumes come online within about half a minute of the start.
+- Not checked: the app's windows by eye, that the Mac listing looks the same as before with the new `flags` field (only the tests speak for it), `make-dmg.sh`.
+- Core work on Windows can continue.
