@@ -266,3 +266,11 @@
 - UI Automation leaves out rows scrolled out of view, so `inspect-window.ps1` only lists the visible part of a long navigation; rows are assigned to a side by their position, tree levels show as leading dots.
 - The missing file attributes (first noted in the spike) now show in daily use: hidden legacy links in the user's folder appear everywhere. Worth doing next in `core/`: attributes in `Entry` and the wire format.
 - Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Handover: Mac check of the core changes made on Windows (Windows session)
+- Nothing in `core/` changed on Windows today has been compiled on the Mac. The owner chose to check that before more core work.
+- On the Mac: `git pull`, then `cd core && swift build && swift test`, then `./apps/macos/scripts/make-app.sh` and start `build/Dualis.app` once.
+- Expected: 122 tests pass without servers (121 before, plus `PlacesOverTheDispatcher`); `core/Package.resolved` unchanged (swift-crypto is now a direct dependency but was already pinned at 3.15.1 through Citadel).
+- Read through on Windows for Mac risks, without compiling: every Windows branch sits behind `#if os(Windows)` or `#if canImport(...)` and the Mac branch is the old code, with these exceptions that are new code on the Mac too: `RPC/Descriptor.swift` (RPCPeer now reads, writes, closes and shuts down through it), `ServiceAPI/StdioHost.swift` and the target `dualisd`, the `places.list` case in the dispatcher, `SystemSecretStore` as the default of `InProcessService.init`, `dualisctl serve --stdio`, and the helper functions and conditions in `Package.swift`. If one of them fails to compile, that is the place to look first.
+- Worth one manual look in the Mac app after the build: a network volume connects (the RPC peer and the secret store are on its path) and `dualisctl ls ~` answers through the running app (the socket path).
+- Windows work pauses on `core/` until this is back; the next core change planned is file attributes in `Entry` and the wire format.

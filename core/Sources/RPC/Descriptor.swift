@@ -34,9 +34,16 @@ public enum Descriptor {
 
     public static func makeBinary(_ fd: Int32) {}
 
-    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { Foundation.read(fd, buffer, count) }
-    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { Foundation.write(fd, buffer, count) }
-    static func close(_ fd: Int32) { _ = Foundation.close(fd) }
+    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { systemRead(fd, buffer, count) }
+    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { systemWrite(fd, buffer, count) }
+    static func close(_ fd: Int32) { systemClose(fd) }
     static func interrupt(_ fd: Int32) { shutdown(fd, SHUT_RDWR) }
     #endif
 }
+
+#if !os(Windows)
+// Outside the type, where `read`, `write` and `close` still mean the system calls and not the methods above.
+private func systemRead(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { read(fd, buffer, count) }
+private func systemWrite(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { write(fd, buffer, count) }
+private func systemClose(_ fd: Int32) { _ = close(fd) }
+#endif
