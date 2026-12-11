@@ -219,3 +219,9 @@
 - Build gotcha: after a target is added to or removed from the Windows build, `#if canImport(...)` in `ServiceAPI` is not re-evaluated by an incremental build; touch `DualisService.swift` (or clean) or the provider stays "not available".
 - Bug found by running the app on an empty volume: an empty ListView took no keyboard focus, so the keys went to the other pane. The list is now a tab stop itself.
 - Next: the connect sheet (now testable end to end against the WebDAV test server). Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows step 2, part 6: connect sheet (Windows session)
+- `ConnectSheet` builds a ContentDialog in code; its own Connect / Test Connection / Add Anyway buttons sit in the content so the dialog only closes when a volume was mapped. `volumes.test` runs before `volumes.add`, so a typo does not leave a dead mapping behind.
+- Bug found by running it: disabling the buttons during a try moved the focus to Cancel, and the next Enter closed the sheet. The buttons now stay enabled and a `busy` flag ignores a second press; after a failure the focus goes to the field to correct.
+- The address is the single source: the core's `VolumeRecord.parse` decides the protocol, the sheet only adds the user from its own field when the address has none.
+- Still open from the brief's list: the rest of STATUS.md (rename, view/edit, tools, settings, light-mode switch, folder tree, drag and drop) and the Windows-only pieces (global hotkey, clipboard, shell menu, installer). Mac check of the `core/` changes still pending.

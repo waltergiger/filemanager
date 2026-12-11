@@ -131,6 +131,12 @@ public sealed partial class MainWindow : Window
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         // Tab changes the pane; it must not wander through the controls of the window.
+        if (e.Key == VirtualKey.K && Held(VirtualKey.Control) && !dialogOpen)
+        {
+            _ = Connect();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != VirtualKey.Tab || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox || dialogOpen) return;
         if (Held(VirtualKey.Control))
         {
@@ -298,6 +304,29 @@ public sealed partial class MainWindow : Window
             var now = volumes.FirstOrDefault(v => v.Id == pane.Volume)?.IsOnline;
             if (was != now) _ = pane.Reload();
         }
+    }
+
+    private void ConnectButton_Click(object sender, RoutedEventArgs e) => _ = Connect();
+
+    /// Ctrl+K: maps a server. A volume that connects is opened in the active pane at once.
+    private async Task Connect()
+    {
+        if (core is null || dialogOpen) return;
+        dialogOpen = true;
+        VolumeInfo? added;
+        try { added = await new ConnectSheet(core, Root.XamlRoot, Root.ActualTheme).Show(); } finally { dialogOpen = false; }
+        if (added is null || !added.IsOnline)
+        {
+            active.FocusCursor();
+            return;
+        }
+        // The event with the new volume may still be on its way; the pane needs the name for its path line now.
+        if (volumes.All(v => v.Id != added.Id))
+        {
+            volumes = [.. volumes, added];
+            ShowNavigation();
+        }
+        await active.Navigate("/", null, volume: added.Id);
     }
 
     private async Task VolumeCall(string method, VolumeInfo volume)
