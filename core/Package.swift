@@ -48,6 +48,7 @@ let allTargets: [Target] = [
     .target(name: "ProviderWebDAV", dependencies: ["VFSCore"] + crypto, swiftSettings: [.swiftLanguageMode(.v5)]),
     .target(name: "ServiceAPI", dependencies: deps(["VFSCore", "ProviderLocal", "ProviderSFTP", "ProviderSMB", "ProviderWebDAV", "ProviderFTP", "ProviderRclone", "ProviderArchive", "ProviderPlugin", "ProviderNFS", "Volumes", "Operations", "Tools", "RPC"])),
     .executableTarget(name: "dualisctl", dependencies: ["ServiceAPI"], path: "Sources/DualisCLI", swiftSettings: [.swiftLanguageMode(.v5)]),
+    .executableTarget(name: "dualisd", dependencies: ["ServiceAPI"], path: "Sources/DualisDaemon", swiftSettings: [.swiftLanguageMode(.v5)]),
     .testTarget(name: "DualisKitTests", dependencies: ["DualisKit"]),
     .testTarget(name: "ProviderLocalTests", dependencies: ["ProviderLocal", "VFSCore"]),
     .testTarget(name: "OperationsTests", dependencies: ["Operations", "ProviderLocal", "VFSCore"]),
@@ -74,6 +75,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "dualisctl", targets: ["dualisctl"]),
+        .executable(name: "dualisd", targets: ["dualisd"]),
         .executable(name: "dualis-plugin-memory", targets: ["dualis-plugin-memory"]),
         // What a front end links: the service door and the pure pane rules. Nothing platform-specific to a UI lives here.
         .library(name: "ServiceAPI", targets: ["ServiceAPI"]),

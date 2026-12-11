@@ -72,12 +72,7 @@ func number(_ name: String) throws -> JSONValue {
 }
 
 let asJSON = flag("--json")
-#if os(Windows)
-let defaultSupportDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APPDATA"] ?? NSHomeDirectory()).appendingPathComponent("Dualis")
-#else
-let defaultSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dualis")
-#endif
-let supportDir = (options["--home"] ?? ProcessInfo.processInfo.environment["DUALIS_HOME"]).map { URL(fileURLWithPath: $0) } ?? defaultSupportDir
+let supportDir = (options["--home"] ?? ProcessInfo.processInfo.environment["DUALIS_HOME"]).map { URL(fileURLWithPath: $0) } ?? StdioHost.defaultSupportDir
 
 // MARK: Backend
 
@@ -224,23 +219,7 @@ func run() async throws {
     }
     if command == "help" { return out(usage) }
 
-    if command == "serve", flag("--stdio") {
-        // The conversation runs over this process's own input and output: only the program that started it can talk to it.
-        let service = InProcessService(supportDir: supportDir)
-        let dispatcher = ServiceDispatcher(service: service)
-        Descriptor.makeBinary(Descriptor.standardInput)
-        Descriptor.makeBinary(Descriptor.standardOutput)
-        let peer = RPCPeer(input: Descriptor.standardInput, output: Descriptor.standardOutput, closeDescriptors: false) { method, params, peer in
-            try await dispatcher.handle(method, params) { peer.notify($0, $1) }
-        }
-        // End of input means the front end is gone; the core must not outlive it.
-        peer.setCloseHandler {
-            service.shutdown()
-            exit(0)
-        }
-        peer.start()
-        while true { try await Task.sleep(for: .seconds(3600)) }
-    }
+    if command == "serve", flag("--stdio") { await StdioHost.run(supportDir: supportDir) }
 
     if command == "serve" {
         let service = InProcessService(supportDir: supportDir)

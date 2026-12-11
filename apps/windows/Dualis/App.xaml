@@ -1,0 +1,60 @@
+<Application
+    x:Class="Dualis.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- After the control resources, so the list colours set here win over the defaults. -->
+                <ResourceDictionary>
+                    <!-- The palette of design/canvas/Main.dc.html (.t-dark, .t-light); the same values as apps/macos Theme.swift. -->
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <SolidColorBrush x:Key="Bg0" Color="#0d0f12" />
+                            <SolidColorBrush x:Key="Bg1" Color="#121418" />
+                            <SolidColorBrush x:Key="Bg2" Color="#16191d" />
+                            <SolidColorBrush x:Key="Bg3" Color="#1c2025" />
+                            <SolidColorBrush x:Key="Line" Color="#262b31" />
+                            <SolidColorBrush x:Key="Fg0" Color="#f0f3f6" />
+                            <SolidColorBrush x:Key="Fg1" Color="#d7dce2" />
+                            <SolidColorBrush x:Key="Fg2" Color="#c3cad3" />
+                            <SolidColorBrush x:Key="Dim" Color="#8b939e" />
+                            <SolidColorBrush x:Key="Accent" Color="#4c9aff" />
+                            <SolidColorBrush x:Key="Link" Color="#6cb0ff" />
+                            <SolidColorBrush x:Key="DirectoryNameBrush" Color="#6cb0ff" />
+                            <SolidColorBrush x:Key="FileNameBrush" Color="#d7dce2" />
+                            <SolidColorBrush x:Key="Cursor" Color="#1d3a66" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1d3a66" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#1d3a66" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#1d3a66" />
+                            <SolidColorBrush x:Key="Mark" Color="#ffa657" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="Bg0" Color="#ffffff" />
+                            <SolidColorBrush x:Key="Bg1" Color="#fbfcfd" />
+                            <SolidColorBrush x:Key="Bg2" Color="#eef1f4" />
+                            <SolidColorBrush x:Key="Bg3" Color="#ffffff" />
+                            <SolidColorBrush x:Key="Line" Color="#d5dae0" />
+                            <SolidColorBrush x:Key="Fg0" Color="#0f1419" />
+                            <SolidColorBrush x:Key="Fg1" Color="#24292f" />
+                            <SolidColorBrush x:Key="Fg2" Color="#39424c" />
+                            <SolidColorBrush x:Key="Dim" Color="#4b545e" />
+                            <SolidColorBrush x:Key="Accent" Color="#0969da" />
+                            <SolidColorBrush x:Key="Link" Color="#0a58c2" />
+                            <SolidColorBrush x:Key="DirectoryNameBrush" Color="#0a58c2" />
+                            <SolidColorBrush x:Key="FileNameBrush" Color="#24292f" />
+                            <SolidColorBrush x:Key="Cursor" Color="#d6e6fb" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#d6e6fb" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#d6e6fb" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#d6e6fb" />
+                            <SolidColorBrush x:Key="Mark" Color="#b3470a" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+            </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="Mono">Cascadia Mono, Consolas, Courier New</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

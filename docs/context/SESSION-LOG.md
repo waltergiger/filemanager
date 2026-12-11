@@ -174,3 +174,11 @@
 - The antivirus (Avira) removed `git.exe` and the Swift compiler programs mid-session; the owner restored them.
 - Proposed D47 (stdio transport) and D48 (Windows path shape).
 - **Pending: the Mac has not built or tested these `core/` changes.** Run `cd core && swift test` and `./apps/macos/scripts/make-app.sh` there.
+
+## 2026-12-11 — Windows step 2, part 1: core host and first pane (Windows session)
+- Owner accepted D47 (stdio transport) and D48 (path form).
+- `core/`: `ServiceAPI/StdioHost.swift` (shared by `dualisctl serve --stdio`) and the new executable `dualisd` (`Sources/DualisDaemon`).
+- `apps/windows/Dualis`: WinUI 3, unpackaged, Windows App SDK 2.7.2 on .NET 11; builds with plain `dotnet build -p:Platform=x64`, no Visual Studio project needed. `CoreClient` starts `dualisd` and matches answers to calls by id; listing is parsed and sorted off the UI thread; a generation counter drops listings that arrive late.
+- WinUI gotchas: colour overrides for controls must sit in a dictionary merged *after* `XamlControlsResources`, the app's own theme dictionaries lose against it; a ListView that was just filled must lay out and focus the row container, focusing the list leaves the arrow keys dead; `UseSystemFocusVisuals=False` on the row removes the second focus mark.
+- Checking without the mouse: `apps/windows/scripts/inspect-window.ps1` reads the window through UI Automation and takes its picture with `PrintWindow`. WinUI ignores posted key messages; real key input is only sent after confirming Dualis is the foreground window.
+- Pending: Mac build and tests of the `core/` changes. Next: second pane and keyboard (Tab, F-keys), then jobs.

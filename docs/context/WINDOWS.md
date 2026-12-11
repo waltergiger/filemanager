@@ -100,6 +100,8 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 **Pending:** Mac check of the `core/` changes (`cd core && swift test`, `./apps/macos/scripts/make-app.sh`).
 
 ## Step 2 — after the spike
+_Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC client and one pane listing local folders. Next: two panes + keyboard._
+
 1. Headless host executable in `core/` (shared, also useful on the Mac).
 2. `apps/windows/`: WinUI 3 solution, RPC client, then in this order: one pane listing a local folder → two panes + keyboard → copy/move/delete jobs → tabs → navigation with volumes → connect sheet → the rest of `STATUS.md`.
 3. Windows-only pieces: global hotkey, clipboard, drag and drop, shell context menu/open-with, installer (MSIX or similar).
