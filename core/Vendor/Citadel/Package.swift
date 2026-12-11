@@ -15,7 +15,9 @@ let package = Package(
         .library(name: "Citadel", targets: ["Citadel"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/Wellz26/swift-nio-ssh.git", "0.3.4" ..< "0.4.0"),
+        // Upstream: https://github.com/Wellz26/swift-nio-ssh.git, "0.3.4" ..< "0.4.0". The local copy is 0.3.8 with
+        // one line changed for Windows (see ../swift-nio-ssh/WINDOWS-CHANGES.md).
+        .package(path: "../swift-nio-ssh"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0"),
         .package(url: "https://github.com/attaswift/BigInt.git", from: "5.2.0"),

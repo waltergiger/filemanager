@@ -326,3 +326,12 @@
 - Run-time evidence without a server is limited to connecting: closed port and silent listener behave as the volume state machine expects.
 - Open: a real server. Windows has no sshd here (Git for Windows ships `sftp-server.exe` but no `sshd.exe`). Asked the owner how to get one.
 - **Pending: Mac check** of `core/Package.swift` (expected to be a no-op there).
+
+## 2026-12-12 — SFTP on Windows: first contact with a server (Windows session)
+- The owner answered the server question with the option "enable OpenSSH here" and the address `wgi@192.168.0.145`. OpenSSH Server is not installed on this PC (no `sshd.exe`, no service, nothing listening on 22); the address is another machine, which answers with `SSH-2.0-OpenSSH_10.3`. Treated as: test against that machine.
+- One attempt with a throwaway key (expected to be refused) was made to see the handshake. It crashed: `NIOSSH/CSPRNG.swift: Fatal error: Platform does not have a supported CSPRNG`, in the middle of the key exchange. Building had not shown this; only running against a real server did.
+- Fix: Windows added to the systems where swift-nio-ssh uses `SystemRandomNumberGenerator`. This is the one security-relevant change in the vendored code; the reasoning (the Swift runtime draws from `BCryptGenRandom` there) is written into `core/Vendor/swift-nio-ssh/WINDOWS-CHANGES.md` and the source comment. The owner should know about it.
+- `core/Vendor/swift-nio-ssh` holds the library target of the fork Citadel uses (0.3.8, revision 053c2aa); `Vendor/Citadel/Package.swift` points at it by path. Both are used by the Windows build only.
+- A crash inside a provider takes the whole core down and with it every pane. Worth remembering for the design: providers are in-process on purpose (speed), so a fatal error in a dependency is fatal for the app.
+- Test key for the next step: `%LOCALAPPDATA%\Dualis-test\sftp_test_key` (private, stays on this PC) and `.pub`. Nothing was written on the server.
+- **Pending: Mac check** of `core/Package.swift` (Windows branch only).
