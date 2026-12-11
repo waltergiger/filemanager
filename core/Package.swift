@@ -9,7 +9,7 @@ let onWindows = true
 let onWindows = false
 #endif
 
-let notOnWindows: Set<String> = ["ProviderWebDAV", "ProviderWebDAVTests", "ProviderSFTP", "ProviderSMB", "CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderNFS",
+let notOnWindows: Set<String> = ["ProviderSFTP", "ProviderSMB", "CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderNFS",
                                  "ProviderSFTPTests", "ProviderSMBTests", "ProviderFTPTests", "ProviderArchiveTests", "ProviderNFSTests"]
 
 func available(_ names: [String]) -> [String] { onWindows ? names.filter { !notOnWindows.contains($0) } : names }

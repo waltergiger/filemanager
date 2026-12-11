@@ -8,6 +8,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 import VFSCore
 
 public struct WebDAVConfig: Sendable {
@@ -66,6 +69,7 @@ private final class Gatekeeper: NSObject, URLSessionTaskDelegate, @unchecked Sen
     private func answer(_ challenge: URLAuthenticationChallenge, _ done: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
         switch space.authenticationMethod {
+        #if canImport(Security)
         case NSURLAuthenticationMethodServerTrust:
             guard let trust = space.serverTrust else { return done(.cancelAuthenticationChallenge, nil) }
             // A certificate the system already trusts needs nothing more. Anything else (self-signed NAS certificates
@@ -80,6 +84,10 @@ private final class Gatekeeper: NSObject, URLSessionTaskDelegate, @unchecked Sen
             let refuse = _mismatch
             lock.unlock()
             if refuse { done(.cancelAuthenticationChallenge, nil) } else { done(.useCredential, URLCredential(trust: trust)) }
+        #endif
+        // Without Apple's Security framework (Windows) the server-trust challenge never arrives and the certificate
+        // cannot be looked at, so nothing can be pinned: only what the system itself trusts is accepted, and a
+        // self-signed server is refused by the default handling below, never let through.
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
             // Offered once; a second challenge means the server rejected it, and repeating would only lock the account.
             if challenge.previousFailureCount > 0 || user.isEmpty { return done(.cancelAuthenticationChallenge, nil) }
@@ -110,7 +118,9 @@ public actor WebDAVProvider: ConnectableProvider {
         c.httpCookieStorage = nil
         c.urlCredentialStorage = nil
         c.urlCache = nil
+        #if canImport(Darwin)
         c.waitsForConnectivity = false
+        #endif
         session = URLSession(configuration: c, delegate: gate, delegateQueue: nil)
     }
 
@@ -176,6 +186,11 @@ public actor WebDAVProvider: ConnectableProvider {
     // MARK: Connection
 
     public func connect() async throws -> String? {
+        #if os(Windows)
+        // URLSession here reports a closed port as a timeout after the whole request time; asking the port first
+        // tells "nobody there" apart from "slow server", as the Mac does on its own.
+        guard await Reachability.tcp(host: config.host, port: config.port, within: .seconds(3)) else { throw VFSError.offline }
+        #endif
         _ = try await propfind(config.probePath, depth: 0, connecting: true)
         return gate.seen
     }

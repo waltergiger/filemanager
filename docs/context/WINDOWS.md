@@ -45,7 +45,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 
 **Builds:** `DualisKit`, `VFSCore`, `ProviderLocal`, `PaneCore`, `Operations`, `Volumes`, `Tools`, `RPC`, `ProviderPlugin`, `ProviderRclone`, `ServiceAPI`, `dualisctl`, `dualis-plugin-memory`, and all their test targets.
 
-**Left out on Windows by the manifest (`notOnWindows` in `core/Package.swift`), unchanged for the Mac:** `ProviderSFTP`, `ProviderSMB`, `ProviderFTP`, `ProviderArchive`, `ProviderNFS`, `ProviderWebDAV`. `ServiceAPI` wires each provider under `#if canImport(...)`; a volume of a missing protocol stays offline with "This protocol is not available yet".
+**Left out on Windows by the manifest (`notOnWindows` in `core/Package.swift`), unchanged for the Mac:** `ProviderSFTP`, `ProviderSMB`, `ProviderFTP`, `ProviderArchive`, `ProviderNFS`. (`ProviderWebDAV` was on this list at the time of the spike and was ported later the same day, without certificate pinning; see STATUS.md.) `ServiceAPI` wires each provider under `#if canImport(...)`; a volume of a missing protocol stays offline with "This protocol is not available yet".
 
 **Checked by running `dualisctl` (standalone):** `ls C:\`, `ls /` (drive list), `stat`, `mkdir`, `cp`, `sum` (SHA-256 equals `Get-FileHash`), `cmp`, `mv --keep-both`, `rm` (the file was then found in the Recycle Bin), a folder 351 characters deep, "Not a folder" / "Folder not found" errors. `serve --stdio` driven from another process: listing of `C:\Windows\System32` (4889 entries) answered in about 200 ms in a debug build, and the core exits when its input closes.
 
@@ -100,7 +100,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 **Pending:** Mac check of the `core/` changes (`cd core && swift test`, `./apps/macos/scripts/make-app.sh`).
 
 ## Step 2 — after the spike
-_Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC client and one pane listing local folders. Two panes + keyboard and copy/move/delete jobs, tabs and the navigation with volumes done. Next: connect sheet (needs a network provider on Windows to be of use)._
+_Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC client and one pane listing local folders. Two panes + keyboard and copy/move/delete jobs, tabs and the navigation with volumes done; WebDAV is the first network provider on Windows. Next: connect sheet._
 
 1. Headless host executable in `core/` (shared, also useful on the Mac).
 2. `apps/windows/`: WinUI 3 solution, RPC client, then in this order: one pane listing a local folder → two panes + keyboard → copy/move/delete jobs → tabs → navigation with volumes → connect sheet → the rest of `STATUS.md`.

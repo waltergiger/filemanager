@@ -211,3 +211,11 @@
 - A location in the front end is now volume id + path (`PaneView.Volume`, `PaneTab.Volume`, `SavedTab.Volume`); all RPC calls pass `{volume, path}`.
 - Limits of this step are in STATUS.md: nothing on an online network volume could be run on Windows.
 - Next in the brief's order: the connect sheet. It only becomes useful once a network provider builds on Windows; SFTP or WebDAV would be the first candidates. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows: WebDAV as the first network provider (Windows session)
+- Owner chose a network provider before the connect sheet. WebDAV was taken because it needs no extra library on Windows; FTP needs libcurl headers (vcpkg), SFTP needs swift-nio.
+- Port: `FoundationXML` for XMLParser; the server-trust case is compiled only with the Security framework (`NSURLAuthenticationMethodServerTrust` is unavailable in swift-corelibs-foundation), so on Windows certificates are judged by the system alone and pinning is not possible; `waitsForConnectivity` is read-only there; a TCP probe in `connect()` on Windows because URLSession reports a closed port as a timeout.
+- Test double `core/Tests/Support/dav_test_server.py` (standard library, loopback, Basic sign-in). Run it, set `DUALIS_DAV_TEST=127.0.0.1:<port>:<user>` and `DUALIS_DAV_TEST_PASSWORD`, then `swift test --filter WebDAV`.
+- Build gotcha: after a target is added to or removed from the Windows build, `#if canImport(...)` in `ServiceAPI` is not re-evaluated by an incremental build; touch `DualisService.swift` (or clean) or the provider stays "not available".
+- Bug found by running the app on an empty volume: an empty ListView took no keyboard focus, so the keys went to the other pane. The list is now a tab stop itself.
+- Next: the connect sheet (now testable end to end against the WebDAV test server). Mac check of the `core/` changes still pending.
