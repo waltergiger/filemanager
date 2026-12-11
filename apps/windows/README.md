@@ -17,6 +17,13 @@ Read [docs/context/WINDOWS.md](../../docs/context/WINDOWS.md) first.
 The app looks for the core in this order: `DUALIS_CORE`, `dualisd.exe` next to `Dualis.exe`, the newest
 `core\.build\...\dualisd.exe` of this repository. `DUALIS_START` sets the folder the left pane opens. `DUALIS_HOME` points the core at another support folder (a scratch profile for tests).
 
+## A package for another PC
+```powershell
+.\apps\windows\scripts\make-dist.ps1
+```
+makes `build\Dualis-<version>-win-x64.zip`: the app, the core and their runtimes, with `Install.ps1` and `Uninstall.ps1`
+for one user. Nothing has to be installed on the other PC. The programs are not signed.
+
 ## Checking a build without the mouse
 `scripts\inspect-window.ps1` reads the running window through UI Automation (path line, status line, rows), can type
 keys into it, and saves a picture: `.\apps\windows\scripts\inspect-window.ps1 -Keys "DOWN DOWN ENTER text:abc" -Picture out.png`.
