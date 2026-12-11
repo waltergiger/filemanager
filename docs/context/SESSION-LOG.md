@@ -242,3 +242,11 @@
 - Closing the main window now ends the app, so viewer, find and sync windows cannot outlive the core.
 - `inspect-window.ps1` prints the status lines and first rows of the app's other windows and can press their buttons.
 - Next candidates: settings with the light-mode switch (project rule, unchecked so far), folder tree, drag and drop, Windows-only pieces. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows app: settings and light mode (Windows session)
+- `AppSettings` (theme, text size, editor) with its JSON file; `Palette.Brush(key)` picks the colour from the theme dictionary of `App.xaml` that matches the setting. Needed because `Application.Current.Resources[key]` always answers for the theme the app started with, and much of the UI (tabs, navigation, rows, tool windows) is built in code.
+- `MainWindow.ApplyAppearance` sets the root's theme, the caption button ink, and has panes and navigations draw their code-built parts again (`PaneView.Restyle`).
+- Row template binds text size, row height and column widths to static properties of `AppSettings` with `x:Bind`; rows are rebuilt on a change.
+- A wrong turn worth remembering: the columns looked "star-sized" after scaling. They were correct; the window was only 1133 layout units wide because `AppWindow.Resize` takes physical pixels and the display runs at 150 %. The window is now sized in layout units from `XamlRoot.RasterizationScale`.
+- `inspect-window.ps1`: prints the theme, `-PictureOf <title part>` pictures another window of the app.
+- Next candidates: folder tree in the navigation, drag and drop, clipboard, global hotkey, installer. Mac check of the `core/` changes still pending.

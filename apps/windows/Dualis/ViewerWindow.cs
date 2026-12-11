@@ -32,17 +32,17 @@ public sealed class ViewerWindow : Window
         Title = title + " – Dualis";
         var resources = Application.Current.Resources;
         text.FontFamily = (FontFamily)resources["Mono"];
-        text.Background = (Brush)resources["Bg0"];
-        note.Foreground = (Brush)resources["Dim"];
+        text.Background = Palette.Brush("Bg0");
+        note.Foreground = Palette.Brush("Dim");
         ScrollViewer.SetHorizontalScrollBarVisibility(text, ScrollBarVisibility.Auto);
         ScrollViewer.SetVerticalScrollBarVisibility(text, ScrollBarVisibility.Auto);
         AutomationProperties.SetAutomationId(text, "ViewerText");
         AutomationProperties.SetAutomationId(note, "ViewerNote");
-        var root = new Grid { RequestedTheme = theme, Background = (Brush)resources["Bg0"] };
+        var root = new Grid { RequestedTheme = theme, Background = Palette.Brush("Bg0") };
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(text);
-        var foot = new Border { Child = note, Background = (Brush)resources["Bg1"], BorderBrush = (Brush)resources["Line"], BorderThickness = new Thickness(0, 1, 0, 0) };
+        var foot = new Border { Child = note, Background = Palette.Brush("Bg1"), BorderBrush = Palette.Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0) };
         Grid.SetRow(foot, 1);
         root.Children.Add(foot);
         root.PreviewKeyDown += (_, e) =>

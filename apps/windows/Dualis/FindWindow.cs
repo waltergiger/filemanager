@@ -45,25 +45,25 @@ public sealed class FindWindow : Window
         name.FontFamily = text.FontFamily = mono;
         list.FontFamily = mono;
         list.ItemsSource = hits;
-        status.Foreground = (Brush)resources["Dim"];
+        status.Foreground = Palette.Brush("Dim");
         AutomationProperties.SetAutomationId(name, "ToolFindName");
         AutomationProperties.SetAutomationId(text, "ToolFindText");
         AutomationProperties.SetAutomationId(status, "ToolFindStatus");
 
         var fields = new StackPanel { Spacing = 8, Padding = new Thickness(14, 12, 14, 10) };
-        var where = new TextBlock { Text = "In " + shownFolder, FontSize = 12, FontFamily = mono, Foreground = (Brush)resources["Link"], TextTrimming = TextTrimming.CharacterEllipsis };
+        var where = new TextBlock { Text = "In " + shownFolder, FontSize = 12, FontFamily = mono, Foreground = Palette.Brush("Link"), TextTrimming = TextTrimming.CharacterEllipsis };
         fields.Children.Add(where);
         fields.Children.Add(name);
         fields.Children.Add(text);
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { regex, matchCase, subfolders, hidden } });
         fields.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { start, stop } });
 
-        var root = new Grid { RequestedTheme = theme, Background = (Brush)resources["Bg1"] };
+        var root = new Grid { RequestedTheme = theme, Background = Palette.Brush("Bg1") };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(fields);
-        var results = new Border { Child = list, Background = (Brush)resources["Bg0"], BorderBrush = (Brush)resources["Line"], BorderThickness = new Thickness(0, 1, 0, 1) };
+        var results = new Border { Child = list, Background = Palette.Brush("Bg0"), BorderBrush = Palette.Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 1) };
         Grid.SetRow(results, 1);
         root.Children.Add(results);
         var foot = new Border { Child = status, Padding = new Thickness(14, 6, 14, 6) };

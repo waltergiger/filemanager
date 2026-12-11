@@ -58,7 +58,7 @@ public sealed partial class NavigationView : UserControl
         Rebuild();
     }
 
-    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Themed(string key) => Palette.Brush(key);
 
     private static bool Contains(string place, string path) =>
         path.Equals(place, StringComparison.OrdinalIgnoreCase) || path.StartsWith(place + "/", StringComparison.OrdinalIgnoreCase);

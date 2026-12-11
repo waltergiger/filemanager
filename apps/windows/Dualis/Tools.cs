@@ -11,7 +11,7 @@ namespace Dualis;
 /// these only ask and show.
 public static class Tools
 {
-    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Themed(string key) => Palette.Brush(key);
     private static FontFamily Mono => (FontFamily)Application.Current.Resources["Mono"];
 
     private static TextBlock Line(string id, string text = "") 

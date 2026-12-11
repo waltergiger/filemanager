@@ -22,7 +22,6 @@ public sealed partial class MainWindow : Window
         active = LeftPane;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1700, 860));
         Closed += (_, _) =>
         {
             core?.Dispose();
@@ -57,7 +56,22 @@ public sealed partial class MainWindow : Window
         }
         Activate(LeftPane);
         Transfers.ItemsSource = jobs;
-        Root.Loaded += (_, _) => _ = Start();
+        Root.Loaded += (_, _) =>
+        {
+            SizeToScreen();
+            _ = Start();
+        };
+    }
+
+    /// The first size: wide enough for two panes with their navigations, measured in the units the layout uses
+    /// (the system wants physical pixels), and never larger than the screen's work area.
+    private void SizeToScreen()
+    {
+        var scale = Root.XamlRoot.RasterizationScale;
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        var width = (int)Math.Min(1500 * scale, area.Width);
+        var height = (int)Math.Min(900 * scale, area.Height);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
     }
 
     private PaneView[] Panes => [LeftPane, RightPane];
@@ -100,6 +114,8 @@ public sealed partial class MainWindow : Window
         _ = core.CallAsync("events.subscribe", new { topics = new[] { "jobs", "volumes" } });
         await LoadPlaces();
 
+        await AppSettings.Load();
+        ApplyAppearance();
         var session = await Session.Load();
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var forced = Environment.GetEnvironmentVariable("DUALIS_START");
@@ -143,6 +159,7 @@ public sealed partial class MainWindow : Window
             {
                 VirtualKey.K when Held(VirtualKey.Control) && Held(VirtualKey.Shift) => () => _ = Sheet(() => Tools.Checksums(core!, active, Root.XamlRoot, Root.ActualTheme)),
                 VirtualKey.K when Held(VirtualKey.Control) => () => _ = Connect(),
+                (VirtualKey)188 when Held(VirtualKey.Control) => () => _ = Sheet(ShowSettings),
                 VirtualKey.F7 when Held(VirtualKey.Menu) => FindFiles,
                 VirtualKey.M when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme)),
                 VirtualKey.Y when Held(VirtualKey.Control) => SyncFolders,
@@ -323,6 +340,64 @@ public sealed partial class MainWindow : Window
             var now = volumes.FirstOrDefault(v => v.Id == pane.Volume)?.IsOnline;
             if (was != now) _ = pane.Reload();
         }
+    }
+
+    // MARK: Appearance and settings
+
+    /// Puts theme and sizes into effect: the XAML parts follow the root's theme, the parts built in code are drawn again.
+    private void ApplyAppearance()
+    {
+        Root.RequestedTheme = Palette.Element;
+        ThemeButton.Content = Palette.IsLight ? "Dark" : "Light";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ThemeButton, Palette.IsLight ? "Switch to dark" : "Switch to light");
+        // The caption buttons are drawn by the system on top of our header and need the matching ink.
+        var ink = Palette.IsLight ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White;
+        AppWindow.TitleBar.ButtonForegroundColor = ink;
+        AppWindow.TitleBar.ButtonHoverForegroundColor = ink;
+        foreach (var pane in Panes) pane.Restyle();
+        ShowNavigation();
+    }
+
+    private void ThemeButton_Click(object sender, RoutedEventArgs e)
+    {
+        AppSettings.Current.Theme = Palette.IsLight ? "dark" : "light";
+        AppSettings.Save();
+        ApplyAppearance();
+        active.FocusCursor();
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => _ = Sheet(ShowSettings);
+
+    private async Task ShowSettings()
+    {
+        var settings = AppSettings.Current;
+        var theme = new RadioButtons { Header = "Appearance", MaxColumns = 3, Items = { "Dark", "Light", "As Windows" }, SelectedIndex = settings.Theme switch { "light" => 1, "system" => 2, _ => 0 } };
+        var size = new ComboBox { Header = "Text size of the file lists", ItemsSource = new[] { 10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0 }, SelectedItem = settings.FontSize, Width = 220 };
+        var editor = new TextBox { Header = "Editor for F4 (program, started with the file)", Text = settings.Editor, IsSpellCheckEnabled = false };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(editor, "SettingsEditor");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.ActualTheme,
+            Title = "Settings",
+            CloseButtonText = "Done",
+            Content = new StackPanel { Spacing = 14, Width = 420, Children = { theme, size, editor } },
+        };
+        // Appearance changes show at once, behind the sheet; there is nothing to confirm or to take back.
+        theme.SelectionChanged += (_, _) =>
+        {
+            settings.Theme = new[] { "dark", "light", "system" }[Math.Max(theme.SelectedIndex, 0)];
+            ApplyAppearance();
+            dialog.RequestedTheme = Palette.Element;
+        };
+        size.SelectionChanged += (_, _) =>
+        {
+            if (size.SelectedItem is double chosen) settings.FontSize = chosen;
+            ApplyAppearance();
+        };
+        await dialog.ShowAsync();
+        settings.Editor = editor.Text.Trim().Length == 0 ? "notepad.exe" : editor.Text.Trim();
+        AppSettings.Save();
     }
 
     // MARK: Tools

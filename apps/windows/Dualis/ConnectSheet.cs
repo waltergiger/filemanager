@@ -27,7 +27,7 @@ public sealed class ConnectSheet
     /// The volume that was mapped, or null when the sheet was cancelled.
     public VolumeInfo? Added { get; private set; }
 
-    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Themed(string key) => Palette.Brush(key);
 
     private static TextBox Field(string id, string placeholder)
     {

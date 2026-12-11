@@ -24,7 +24,7 @@ Keys are only sent while Dualis is the window in front.
 
 ## Layout
 - `Dualis/Core/CoreClient.cs`: starts the core, JSON-RPC client. `Core/CorePath.cs`: the core's path form (`/C:/Users/x`) and the Windows form shown to the user.
-- `Dualis/MainWindow.xaml(.cs)`: the window with its two panes. `Dualis/PaneView.xaml(.cs)`: one pane. `Dualis/FileRow.cs`: one line of a pane. `Dualis/Session.cs`: what is remembered between starts. `Dualis/JobRow.cs`: one line of the transfers strip. `Dualis/PaneTab.cs`, `Dualis/WrapPanel.cs`: a tab and the wrapping tab bar. `Dualis/NavigationView.xaml(.cs)`: the navigation beside a pane. `Dualis/ConnectSheet.cs`: the Connect to Server sheet. `Dualis/ViewerWindow.cs`: the F3 viewer. `Dualis/Tools.cs`, `Dualis/FindWindow.cs`, `Dualis/SyncWindow.cs`: the tools.
+- `Dualis/MainWindow.xaml(.cs)`: the window with its two panes. `Dualis/PaneView.xaml(.cs)`: one pane. `Dualis/FileRow.cs`: one line of a pane. `Dualis/Session.cs`: what is remembered between starts. `Dualis/JobRow.cs`: one line of the transfers strip. `Dualis/PaneTab.cs`, `Dualis/WrapPanel.cs`: a tab and the wrapping tab bar. `Dualis/NavigationView.xaml(.cs)`: the navigation beside a pane. `Dualis/ConnectSheet.cs`: the Connect to Server sheet. `Dualis/ViewerWindow.cs`: the F3 viewer. `Dualis/Tools.cs`, `Dualis/FindWindow.cs`, `Dualis/SyncWindow.cs`: the tools. `Dualis/AppSettings.cs`: the settings and `Palette`, the colours for the theme in use.
 - `Dualis/App.xaml`: the palette of `design/canvas/Main.dc.html`, dark and light.
 
 ## State

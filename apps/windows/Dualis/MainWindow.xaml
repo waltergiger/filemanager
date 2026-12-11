@@ -27,6 +27,10 @@
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
+                <Button x:Name="SettingsButton" Content="Settings" Click="SettingsButton_Click" FontSize="12" Padding="12,3" IsTabStop="False"
+                        ToolTipService.ToolTip="Settings (Ctrl+,)" />
+                <Button x:Name="ThemeButton" Click="ThemeButton_Click" FontSize="12" Padding="10,3" IsTabStop="False"
+                        ToolTipService.ToolTip="Switch between dark and light" />
             </StackPanel>
         </Grid>
 

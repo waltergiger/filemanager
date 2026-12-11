@@ -4,6 +4,8 @@
 param(
     [string]$Keys = "",
     [string]$Picture = "",
+    # Takes the picture of another window of the app whose title contains this text (the viewer, find, synchronize).
+    [string]$PictureOf = "",
     # Presses a button by its label through UI Automation (no mouse), after the report.
     [string]$Press = "",
     [int]$Rows = 12
@@ -73,6 +75,7 @@ foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text)))
     if ($id -eq "PathText") { $paths += $t.Current.Name; $tabLines += ($tabsSoFar -join "  "); $tabsSoFar = @() }
     if ($id -eq "StatusText") { $states += $t.Current.Name }
 }
+"theme: " + ((Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -like "Switch to *" } | ForEach-Object { if ($_.Current.Name -eq "Switch to light") { "dark" } else { "light" } }) -join "")
 # One list per pane, left first.
 $pane = 0
 foreach ($list in (Find-All $root ([System.Windows.Automation.ControlType]::List))) {
@@ -129,13 +132,18 @@ foreach ($w in $others) {
 }
 
 if ($Picture) {
+    $target = $handle
+    if ($PictureOf) {
+        $other = $windows | Where-Object { $_.Current.Name -like "*$PictureOf*" -and $_.Current.NativeWindowHandle -ne [int]$handle } | Select-Object -First 1
+        if ($other) { $target = [IntPtr]$other.Current.NativeWindowHandle } else { "no window titled like $PictureOf" }
+    }
     $rect = New-Object DualisWin32+RECT
-    [DualisWin32]::GetWindowRect($handle, [ref]$rect) | Out-Null
+    [DualisWin32]::GetWindowRect($target, [ref]$rect) | Out-Null
     $bitmap = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $hdc = $graphics.GetHdc()
     # 2 = PW_RENDERFULLCONTENT, needed for windows drawn by the compositor.
-    [DualisWin32]::PrintWindow($handle, $hdc, 2) | Out-Null
+    [DualisWin32]::PrintWindow($target, $hdc, 2) | Out-Null
     $graphics.ReleaseHdc($hdc)
     $graphics.Dispose()
     $bitmap.Save($Picture, [System.Drawing.Imaging.ImageFormat]::Png)

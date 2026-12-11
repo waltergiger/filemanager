@@ -24,9 +24,9 @@
         <Grid Grid.Row="2" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,1" Padding="10,4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="56" />
-                <ColumnDefinition Width="80" />
-                <ColumnDefinition Width="140" />
+                <ColumnDefinition x:Name="ExtHeader" Width="56" />
+                <ColumnDefinition x:Name="SizeHeader" Width="80" />
+                <ColumnDefinition x:Name="ModifiedHeader" Width="140" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="Name" FontSize="11" Foreground="{ThemeResource Dim}" />
             <TextBlock Grid.Column="1" Text="Ext" FontSize="11" Foreground="{ThemeResource Dim}" />
@@ -43,7 +43,7 @@
             </ListView.Resources>
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                    <Setter Property="MinHeight" Value="24" />
+                    <Setter Property="MinHeight" Value="18" />
                     <!-- The cursor bar is the focus mark; the system rectangle on top of it would be a second one. -->
                     <Setter Property="UseSystemFocusVisuals" Value="False" />
                     <Setter Property="Padding" Value="10,0" />
@@ -53,20 +53,20 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:FileRow">
-                    <Grid Height="24">
+                    <Grid Height="{x:Bind local:AppSettings.RowHeight}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="56" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="{x:Bind local:AppSettings.ExtWidth}" />
+                            <ColumnDefinition Width="{x:Bind local:AppSettings.SizeWidth}" />
+                            <ColumnDefinition Width="{x:Bind local:AppSettings.ModifiedWidth}" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="0" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind NameBrush, Mode=OneWay}" FontWeight="{x:Bind NameWeight}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Ext}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" Text="{x:Bind Ext}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind DetailBrush, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind DetailBrush, Mode=OneWay}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="3" Text="{x:Bind ModifiedText}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="3" Text="{x:Bind ModifiedText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource Dim}" Margin="14,0,0,0" />
                     </Grid>
                 </DataTemplate>

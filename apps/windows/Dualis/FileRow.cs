@@ -43,7 +43,7 @@ public sealed class FileRow : INotifyPropertyChanged
         ? DateTimeOffset.FromUnixTimeMilliseconds((long)(Modified * 1000)).LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
         : "";
 
-    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Themed(string key) => Palette.Brush(key);
     public Brush NameBrush => Themed(isMarked ? "Mark" : IsDirectory ? "DirectoryNameBrush" : "FileNameBrush");
     public Brush DetailBrush => Themed(isMarked ? "Mark" : "Fg2");
     public FontWeight NameWeight => IsDirectory ? FontWeights.SemiBold : FontWeights.Normal;

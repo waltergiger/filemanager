@@ -62,9 +62,30 @@ public sealed partial class PaneView : UserControl
     /// True while the volume is offline and the pane shows the last listing seen; nothing can be changed then.
     public bool IsStale { get; private set; }
 
+    private bool isActive;
+
     public bool IsActive
     {
-        set => PathBar.BorderBrush = (Brush)Application.Current.Resources[value ? "ActiveBarBrush" : "InactiveBarBrush"];
+        set
+        {
+            isActive = value;
+            PathBar.BorderBrush = Themed(value ? "ActiveBarBrush" : "InactiveBarBrush");
+        }
+    }
+
+    /// Draws again what was built in code or depends on a setting: tab chips, the active bar, and the rows
+    /// (their colours and their size). Marks and the cursor stay.
+    public void Restyle()
+    {
+        IsActive = isActive;
+        ShowTabs();
+        ExtHeader.Width = AppSettings.ExtWidth;
+        SizeHeader.Width = AppSettings.SizeWidth;
+        ModifiedHeader.Width = AppSettings.ModifiedWidth;
+        var cursor = FileList.SelectedIndex;
+        FileList.ItemsSource = null;
+        FileList.ItemsSource = rows;
+        FileList.SelectedIndex = Math.Min(cursor, rows.Count - 1);
     }
 
     public void ShowMessage(string text) => StatusText.Text = text;
@@ -225,7 +246,7 @@ public sealed partial class PaneView : UserControl
         Navigated?.Invoke(this);
     }
 
-    private static Brush Themed(string key) => (Brush)Application.Current.Resources[key];
+    private static Brush Themed(string key) => Palette.Brush(key);
 
     /// Rebuilds the chips. There are only a handful, so nothing is reused.
     private void ShowTabs()
@@ -421,6 +442,7 @@ public sealed partial class PaneView : UserControl
             return;
         }
         var file = CorePath.Display(CorePath.Child(Path, row.Name));
+        var editor = string.IsNullOrWhiteSpace(AppSettings.Current.Editor) ? "notepad.exe" : AppSettings.Current.Editor.Trim();
         var queue = DispatcherQueue;
         // Starting a program can take a while (first use, slow disk); it must not hold the window.
         _ = Task.Run(() =>
@@ -428,7 +450,7 @@ public sealed partial class PaneView : UserControl
             try
             {
                 var start = edit
-                    ? new System.Diagnostics.ProcessStartInfo("notepad.exe") { UseShellExecute = false, ArgumentList = { file } }
+                    ? new System.Diagnostics.ProcessStartInfo(editor) { UseShellExecute = false, ArgumentList = { file } }
                     : new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true };
                 System.Diagnostics.Process.Start(start)?.Dispose();
             }
