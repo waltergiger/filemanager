@@ -5,6 +5,11 @@ param(
     [switch]$Run
 )
 $ErrorActionPreference = "Stop"
+# swift-nio (below the SFTP provider) has symbolic links in its test data, which git may not create on Windows
+# without Developer Mode. For the package checkouts of this build only, links are written as plain files.
+$env:GIT_CONFIG_COUNT = "1"
+$env:GIT_CONFIG_KEY_0 = "core.symlinks"
+$env:GIT_CONFIG_VALUE_0 = "false"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 $core = Join-Path $repo "core"
 

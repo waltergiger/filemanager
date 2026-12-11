@@ -318,3 +318,11 @@
 - Testing: `inspect-window.ps1 -DragFrom <row> -DragTo <row or navigation name> [-DragShift]` moves the real pointer in small steps. It refuses unless Dualis is in front and both ends of the drag lie on its window; `DUALIS_DRAG_REST` (ms) holds the pointer on the target before releasing.
 - A test artefact, not a bug: type-ahead keeps its letters for a second, so two names typed quickly in a row do not find the second row.
 - No core change in this step.
+
+## 2026-12-12 — SFTP on Windows: builds (Windows session)
+- Tried the existing provider first instead of a new library. With `core.symlinks=false` for SwiftPM's git (three `GIT_CONFIG_*` variables, no change to the user's git settings) the checkouts work; `NIOCore`, `NIOPosix` and `NIOSSH` compile on Windows unchanged. The spike's guess (3–6 days, swift-nio incomplete on Windows) was too pessimistic for the build.
+- Citadel failed in three places: BSD names and headers in its bcrypt C code, raw socket-option constants in two Swift files, and pipe descriptors in the server-side exec handler. Fixed in a vendored copy, `core/Vendor/Citadel` (sources and licence only, own `Package.swift`, `WINDOWS-CHANGES.md`); the Windows branch of `core/Package.swift` uses it by path.
+- `ProviderSFTP` itself needed no change.
+- Run-time evidence without a server is limited to connecting: closed port and silent listener behave as the volume state machine expects.
+- Open: a real server. Windows has no sshd here (Git for Windows ships `sftp-server.exe` but no `sshd.exe`). Asked the owner how to get one.
+- **Pending: Mac check** of `core/Package.swift` (expected to be a no-op there).

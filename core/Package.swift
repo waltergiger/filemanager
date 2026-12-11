@@ -9,8 +9,8 @@ let onWindows = true
 let onWindows = false
 #endif
 
-let notOnWindows: Set<String> = ["ProviderSFTP", "ProviderSMB", "CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderNFS",
-                                 "ProviderSFTPTests", "ProviderSMBTests", "ProviderFTPTests", "ProviderArchiveTests", "ProviderNFSTests"]
+let notOnWindows: Set<String> = ["ProviderSMB", "CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderNFS",
+                                 "ProviderSMBTests", "ProviderFTPTests", "ProviderArchiveTests", "ProviderNFSTests"]
 
 func available(_ names: [String]) -> [String] { onWindows ? names.filter { !notOnWindows.contains($0) } : names }
 func deps(_ names: [String]) -> [Target.Dependency] { available(names).map { .byName(name: $0) } }
@@ -85,6 +85,9 @@ let package = Package(
     ],
     dependencies: onWindows ? [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+        // Citadel does not compile on Windows as published; Vendor/Citadel is the same version with three small
+        // changes (see its WINDOWS-CHANGES.md). macOS keeps the upstream package below.
+        .package(path: "Vendor/Citadel"),
     ] : [
         .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
