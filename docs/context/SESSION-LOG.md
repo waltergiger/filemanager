@@ -233,3 +233,12 @@
 - `inspect-window.ps1`: finds the main window by its title (a second window made `MainWindowHandle` point at the viewer), accepts keys while any window of the app is in front, and prints the viewer's note and the start of its text.
 - Test hygiene: Enter on a file starts whatever Windows has for it; the test closed the Notepad and the "Open with" dialog it had caused, after checking that no Notepad was open before.
 - Next candidates: tools (find, multi-rename, sync, compare, checksums), settings with the light-mode switch, folder tree, drag and drop, then the Windows-only pieces. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows app: tools (Windows session)
+- `Tools.cs` holds the three sheets (checksums, compare, multi-rename); `FindWindow` and `SyncWindow` are windows of their own built in code. All five only call `tools.*` methods.
+- Find: hits arrive as `tools.find.hit` notifications on the reader thread and are handed to the UI in bundles by a timer; Stop sends `$/cancel` through the call's cancellation token.
+- The same focus lesson a third time: after filling a ListView, focus its first row container, not the list, or Enter lands in the text field and starts the search again.
+- The tool keys are handled in the window's PreviewKeyDown, before the pane sees them (Alt+F7 against F7); they are ignored while a text field or a sheet has the keyboard.
+- Closing the main window now ends the app, so viewer, find and sync windows cannot outlive the core.
+- `inspect-window.ps1` prints the status lines and first rows of the app's other windows and can press their buttons.
+- Next candidates: settings with the light-mode switch (project rule, unchecked so far), folder tree, drag and drop, Windows-only pieces. Mac check of the `core/` changes still pending.

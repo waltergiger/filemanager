@@ -23,7 +23,12 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1700, 860));
-        Closed += (_, _) => core?.Dispose();
+        Closed += (_, _) =>
+        {
+            core?.Dispose();
+            // Viewer, find and synchronize windows cannot work without the core; they go with the main window.
+            Application.Current.Exit();
+        };
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) return;
@@ -131,11 +136,25 @@ public sealed partial class MainWindow : Window
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         // Tab changes the pane; it must not wander through the controls of the window.
-        if (e.Key == VirtualKey.K && Held(VirtualKey.Control) && !dialogOpen)
+        if (!dialogOpen && FocusManager.GetFocusedElement(Root.XamlRoot) is not TextBox)
         {
-            _ = Connect();
-            e.Handled = true;
-            return;
+            // The tools and the connect sheet; checked here so they win over the pane's own keys (F7 alone is New Folder).
+            Action? command = e.Key switch
+            {
+                VirtualKey.K when Held(VirtualKey.Control) && Held(VirtualKey.Shift) => () => _ = Sheet(() => Tools.Checksums(core!, active, Root.XamlRoot, Root.ActualTheme)),
+                VirtualKey.K when Held(VirtualKey.Control) => () => _ = Connect(),
+                VirtualKey.F7 when Held(VirtualKey.Menu) => FindFiles,
+                VirtualKey.M when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme)),
+                VirtualKey.Y when Held(VirtualKey.Control) => SyncFolders,
+                VirtualKey.D when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.Compare(core!, active, Other, Root.XamlRoot, Root.ActualTheme)),
+                _ => null,
+            };
+            if (command is not null && core is not null)
+            {
+                command();
+                e.Handled = true;
+                return;
+            }
         }
         if (e.Key != VirtualKey.Tab || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox || dialogOpen) return;
         if (Held(VirtualKey.Control))
@@ -305,6 +324,52 @@ public sealed partial class MainWindow : Window
             if (was != now) _ = pane.Reload();
         }
     }
+
+    // MARK: Tools
+
+    /// Runs a tool that shows a sheet; the keyboard goes back to the pane when the sheet closes.
+    private async Task Sheet(Func<Task> tool)
+    {
+        if (core is null || dialogOpen) return;
+        dialogOpen = true;
+        try { await tool(); } finally { dialogOpen = false; }
+        active.FocusCursor();
+    }
+
+    private void FindFiles()
+    {
+        if (core is null) return;
+        var pane = active;
+        var window = new FindWindow(core, pane.Volume, pane.Path, pane.ShownPath, Root.ActualTheme, (folder, name) =>
+        {
+            Activate();
+            Activate(pane);
+            _ = pane.Navigate(folder, name);
+        });
+        window.Activate();
+    }
+
+    private void SyncFolders()
+    {
+        if (core is null) return;
+        if (LeftPane.IsStale || RightPane.IsStale || (LeftPane.IsLocal && LeftPane.Path == CorePath.Root) || (RightPane.IsLocal && RightPane.Path == CorePath.Root))
+        {
+            active.ShowMessage("Synchronize needs a folder in both panes");
+            return;
+        }
+        if (LeftPane.Volume == RightPane.Volume && LeftPane.Path == RightPane.Path)
+        {
+            active.ShowMessage("Both panes show the same folder");
+            return;
+        }
+        new SyncWindow(core, LeftPane.Here, RightPane.Here, LeftPane.ShownPath, RightPane.ShownPath, Root.ActualTheme).Activate();
+    }
+
+    private void ToolFind_Click(object sender, RoutedEventArgs e) => FindFiles();
+    private void ToolSync_Click(object sender, RoutedEventArgs e) => SyncFolders();
+    private void ToolRename_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme));
+    private void ToolCompare_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.Compare(core!, active, Other, Root.XamlRoot, Root.ActualTheme));
+    private void ToolChecksums_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.Checksums(core!, active, Root.XamlRoot, Root.ActualTheme));
 
     private void ConnectButton_Click(object sender, RoutedEventArgs e) => _ = Connect();
 

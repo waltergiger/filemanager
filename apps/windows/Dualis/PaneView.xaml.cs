@@ -27,6 +27,14 @@ public sealed partial class PaneView : UserControl
     public Func<string, string?>? VolumeName { get; set; }
     public bool IsLocal => Volume == "local";
 
+    /// The row under the cursor, the row of a name, and how the core is told about this folder or an item in it.
+    public FileRow? Cursor => FileList.SelectedItem as FileRow is { IsParent: false } row ? row : null;
+    public FileRow? Row(string name) => rows.FirstOrDefault(r => !r.IsParent && r.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    public object Here => new { volume = Volume, path = Path };
+    public object At(string name) => new { volume = Volume, path = CorePath.Child(Path, name) };
+    public string Shown(string name) => Shown(Volume, CorePath.Child(Path, name));
+    public string ShownPath => Shown(Volume, Path);
+
     private string Shown(string volume, string path) =>
         volume == "local" ? CorePath.Display(path) : (VolumeName?.Invoke(volume) ?? volume) + ":" + path;
 

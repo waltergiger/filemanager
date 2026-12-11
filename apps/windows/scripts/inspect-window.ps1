@@ -99,13 +99,17 @@ $navs = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Whe
     $(if ($id -like "NavCurrent*") { ">" } else { "" }) + $_.Current.Name + $(if ($id -match "-(.+)$") { " ($($Matches[1]))" } else { "" })
 })
 if ($navs.Count) { $half = [int]($navs.Count / 2); "nav left:  " + ($navs[0..($half - 1)] -join ", "); "nav right: " + ($navs[$half..($navs.Count - 1)] -join ", ") }
-foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Connect*" })) { "$($t.Current.AutomationId): $($t.Current.Name)" }
+foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Connect*" -or $_.Current.AutomationId -like "Tool*" })) { "$($t.Current.AutomationId): $($t.Current.Name)" }
+# The preview list of a sheet (multi-rename): list items that are not pane rows.
+$sheetItems = @(Find-All $root ([System.Windows.Automation.ControlType]::ListItem) | Where-Object { $_.Current.Name -match "→|unchanged" } | Select-Object -First 8)
+foreach ($i in $sheetItems) { "preview: $($i.Current.Name)" }
 $jobText = @(Find-All $root ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -like "Job*" })
 foreach ($t in $jobText) { "$($t.Current.AutomationId): $($t.Current.Name)" }
 $buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -in "Pause","Resume","Cancel","Dismiss" } | ForEach-Object { $_.Current.Name })
 if ($buttons.Count) { "job buttons: " + ($buttons -join ", ") }
 if ($Press) {
-    $button = Find-All $root ([System.Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
+    # In the main window first, then in the app's other windows (find, synchronize).
+    $button = $windows | ForEach-Object { Find-All $_ ([System.Windows.Automation.ControlType]::Button) } | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
     if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed: $Press" } else { "no button named $Press" }
 }
 foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Window))) { "dialog: $($t.Current.Name)" }
@@ -116,7 +120,8 @@ $others = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([Sy
 foreach ($w in $others) {
     if ($w.Current.NativeWindowHandle -eq [int]$handle) { continue }
     "window: $($w.Current.Name)"
-    foreach ($t in (Find-All $w ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -eq "ViewerNote" })) { "  note: $($t.Current.Name)" }
+    foreach ($t in (Find-All $w ([System.Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.AutomationId -eq "ViewerNote" -or $_.Current.AutomationId -like "Tool*" })) { "  note: $($t.Current.Name)" }
+    foreach ($i in (Find-All $w ([System.Windows.Automation.ControlType]::ListItem) | Select-Object -First $Rows)) { "  item: $($i.Current.Name)" }
     foreach ($e in (Find-All $w ([System.Windows.Automation.ControlType]::Edit) | Where-Object { $_.Current.AutomationId -eq "ViewerText" })) {
         $value = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
         "  text: " + ($value.Substring(0, [Math]::Min(160, $value.Length)) -replace "[\r\n]+", " / ")

@@ -16,6 +16,17 @@
                 <TextBlock Text="Dualis" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource Fg0}" />
                 <Button x:Name="ConnectButton" Content="Connect   Ctrl+K" Click="ConnectButton_Click" Style="{StaticResource AccentButtonStyle}"
                         FontSize="12" Padding="12,3" IsTabStop="False" />
+                <Button x:Name="ToolsButton" Content="Tools" FontSize="12" Padding="12,3" IsTabStop="False">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <MenuFlyoutItem Text="Find Files…                Alt+F7" Click="ToolFind_Click" />
+                            <MenuFlyoutItem Text="Multi-Rename…           Ctrl+M" Click="ToolRename_Click" />
+                            <MenuFlyoutItem Text="Synchronize Folders…  Ctrl+Y" Click="ToolSync_Click" />
+                            <MenuFlyoutItem Text="Compare by Content   Ctrl+D" Click="ToolCompare_Click" />
+                            <MenuFlyoutItem Text="Checksums…               Ctrl+Shift+K" Click="ToolChecksums_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
             </StackPanel>
         </Grid>
 
