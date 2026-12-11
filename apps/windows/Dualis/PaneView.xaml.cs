@@ -49,6 +49,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView>? Navigated;
     /// Raised for the keys that start a file operation; the window knows the other pane and runs it.
     public event Action<PaneView, FileOperation>? OperationRequested;
+    /// Raised by Ctrl+V and the Paste command; the window runs it, since it ends in the same sheet as F5 and F6.
+    public event Action<PaneView>? PasteRequested;
 
     public PaneView()
     {
@@ -117,6 +119,7 @@ public sealed partial class PaneView : UserControl
         IsStale = stale;
         Path = target;
         rows = listed;
+        ShowCut();
         tabs[current].Path = target;
         tabs[current].Volume = on;
         tabs[current].VolumeName = on == "local" ? null : VolumeName?.Invoke(on);
@@ -134,6 +137,8 @@ public sealed partial class PaneView : UserControl
     /// The marked rows, or the row under the cursor when nothing is marked. Never the ".." row.
     public List<FileRow> Chosen()
     {
+        // A menu opened on a row that is not marked acts on that row alone.
+        if (only is not null) return [only];
         var marked = rows.Where(r => r.IsMarked).ToList();
         if (marked.Count > 0) return marked;
         return FileList.SelectedItem is FileRow row && !row.IsParent ? [row] : [];
@@ -351,6 +356,15 @@ public sealed partial class PaneView : UserControl
             case VirtualKey.R when Down(VirtualKey.Control):
                 _ = Reload();
                 break;
+            case VirtualKey.C when Down(VirtualKey.Control):
+                Take(cut: false);
+                break;
+            case VirtualKey.X when Down(VirtualKey.Control):
+                Take(cut: true);
+                break;
+            case VirtualKey.V when Down(VirtualKey.Control):
+                PasteRequested?.Invoke(this);
+                break;
             case VirtualKey.T when Down(VirtualKey.Control):
                 NewTab();
                 break;
@@ -420,6 +434,116 @@ public sealed partial class PaneView : UserControl
         FileList.SelectedIndex = index;
         FocusCursor();
         e.Handled = true;
+    }
+
+    // MARK: Clipboard and menu
+
+    private FileRow? only;
+
+    /// Ctrl+C and Ctrl+X: the chosen rows go to the clipboard; cut rows are shown faded until they are pasted.
+    private void Take(bool cut)
+    {
+        var chosen = Chosen();
+        if (chosen.Count == 0 || IsStale || (IsLocal && Path == CorePath.Root))
+        {
+            StatusText.Text = "Nothing to " + (cut ? "cut" : "copy") + " here";
+            return;
+        }
+        _ = FileClipboard.Set(new ClipItems(Volume, chosen.Select(r => (CorePath.Child(Path, r.Name), r.IsDirectory)).ToList(), cut));
+        StatusText.Text = (chosen.Count == 1 ? $"\"{chosen[0].Name}\"" : $"{chosen.Count} items") + (cut ? " cut" : " copied") + "; paste with Ctrl+V";
+    }
+
+    /// Fades the rows of this folder that are cut. Called after a listing and whenever the clipboard changes.
+    public void ShowCut()
+    {
+        var cut = FileClipboard.CutPaths(Volume);
+        foreach (var row in rows) row.IsCut = !row.IsParent && cut.Count > 0 && cut.Contains(CorePath.Child(Path, row.Name));
+    }
+
+    private void FileList_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        // With the mouse the menu belongs to the row under the pointer; from the keyboard to the cursor row.
+        FileRow? row;
+        if (e.TryGetPosition(FileList, out var point))
+        {
+            row = (e.OriginalSource as FrameworkElement)?.DataContext as FileRow;
+            if (row is not null) FileList.SelectedItem = row;
+        }
+        else
+        {
+            row = FileList.SelectedItem as FileRow;
+            point = FileList.ContainerFromItem(row) is ListViewItem item
+                ? item.TransformToVisual(FileList).TransformPoint(new Windows.Foundation.Point(40, item.ActualHeight))
+                : new Windows.Foundation.Point(40, 40);
+        }
+        if (row is { IsParent: true }) row = null;
+        only = row is { IsMarked: false } ? row : null;
+
+        var menu = new MenuFlyout();
+        void Add(string text, string? key, Action run, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled, KeyboardAcceleratorTextOverride = key ?? "" };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        void Line() => menu.Items.Add(new MenuFlyoutSeparator());
+        var writable = !IsStale && !(IsLocal && Path == CorePath.Root);
+        if (row is not null)
+        {
+            var file = !row.IsDirectory;
+            Add("Open", "Enter", () => Open(row));
+            Add("View", "F3", () => _ = View(row), file);
+            Add("Edit", "F4", () => Launch(row, edit: true), file && IsLocal);
+            Line();
+            Add("Cut", "Ctrl+X", () => Take(cut: true), writable);
+            Add("Copy", "Ctrl+C", () => Take(cut: false), writable);
+        }
+        Add("Paste", "Ctrl+V", () => PasteRequested?.Invoke(this), writable);
+        Line();
+        if (row is not null)
+        {
+            Add("Copy to Other Pane…", "F5", () => OperationRequested?.Invoke(this, FileOperation.Copy), writable);
+            Add("Move to Other Pane…", "F6", () => OperationRequested?.Invoke(this, FileOperation.Move), writable);
+            Add("Rename…", "F2", () => _ = Rename(), writable);
+        }
+        Add("New Folder…", "F7", () => _ = NewFolder(), writable);
+        if (row is not null)
+        {
+            Add(IsLocal ? "Move to Recycle Bin…" : "Delete…", "F8", () => OperationRequested?.Invoke(this, FileOperation.Trash), writable);
+            if (IsLocal) Add("Delete Permanently…", "Shift+F8", () => OperationRequested?.Invoke(this, FileOperation.Delete), writable);
+        }
+        Line();
+        Add("Copy Path", null, () =>
+        {
+            var chosen = row is null ? [] : Chosen();
+            FileClipboard.SetText(chosen.Count == 0 ? ShownPath : string.Join("\r\n", chosen.Select(r => Shown(r.Name))));
+        });
+        Add("Show in Explorer", null, () => Reveal(row), IsLocal && Path != CorePath.Root);
+        Add("Refresh", "Ctrl+R", () => _ = Reload());
+        // The "this row alone" rule ends with the menu; the commands above have read it by then.
+        menu.Closed += (_, _) => only = null;
+        menu.ShowAt(FileList, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        e.Handled = true;
+    }
+
+    private void Reveal(FileRow? row)
+    {
+        var target = CorePath.Display(row is null ? Path : CorePath.Child(Path, row.Name));
+        var queue = DispatcherQueue;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                // One argument, quoted by the runtime; "/select," makes Explorer open the folder with the item selected.
+                var start = new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                start.ArgumentList.Add(row is null ? target : "/select," + target);
+                System.Diagnostics.Process.Start(start)?.Dispose();
+            }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                queue.TryEnqueue(() => StatusText.Text = error.Message);
+            }
+        });
     }
 
     // MARK: View, edit, open

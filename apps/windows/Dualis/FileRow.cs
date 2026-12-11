@@ -21,6 +21,22 @@ public sealed class FileRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    private bool isCut;
+
+    /// A row that was cut is drawn faded until it is pasted.
+    public bool IsCut
+    {
+        get => isCut;
+        set
+        {
+            if (isCut == value) return;
+            isCut = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowOpacity)));
+        }
+    }
+
+    public double RowOpacity => isCut ? 0.4 : 1;
+
     public bool IsMarked
     {
         get => isMarked;

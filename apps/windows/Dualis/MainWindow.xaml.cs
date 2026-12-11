@@ -53,9 +53,11 @@ public sealed partial class MainWindow : Window
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
+            pane.PasteRequested += p => _ = Paste(p);
         }
         Activate(LeftPane);
         Transfers.ItemsSource = jobs;
+        FileClipboard.Changed += () => DispatcherQueue.TryEnqueue(() => { foreach (var pane in Panes) pane.ShowCut(); });
         Root.Loaded += (_, _) =>
         {
             SizeToScreen();
@@ -192,36 +194,50 @@ public sealed partial class MainWindow : Window
 
     private static object At(string volume, string path) => new { volume, path };
 
-    /// F5, F6, F8: asks once, then hands the work to the core as a background job.
-    private async Task Run(FileOperation operation, PaneView source)
+    /// F5, F6, F8: the chosen rows of a pane; copy and move go to the other pane's folder.
+    private Task Run(FileOperation operation, PaneView source)
     {
-        if (core is null || dialogOpen) return;
-        var target = source == LeftPane ? RightPane : LeftPane;
         var chosen = source.Chosen();
         // Servers have no Recycle Bin; there F8 deletes for good, and says so.
         if (operation == FileOperation.Trash && !source.IsLocal) operation = FileOperation.Delete;
-        if (source.IsStale || (operation is FileOperation.Copy or FileOperation.Move && target.IsStale))
+        if (chosen.Count == 0 || source.IsStale || (source.IsLocal && source.Path == CorePath.Root))
         {
-            source.ShowMessage("The volume is offline; this is the last listing seen");
+            source.ShowMessage(source.IsStale ? "The volume is offline; this is the last listing seen" : "Nothing to " + operation.ToString().ToLowerInvariant() + " here");
+            return Task.CompletedTask;
+        }
+        var items = chosen.Select(row => (CorePath.Child(source.Path, row.Name), row.IsDirectory)).ToList();
+        return Transfer(operation, source.Volume, items, source == LeftPane ? RightPane : LeftPane, source);
+    }
+
+    /// Ctrl+V: what is on the clipboard goes into this pane's folder, as a copy, or as a move after a cut.
+    private async Task Paste(PaneView into)
+    {
+        var clip = await FileClipboard.Get();
+        if (clip is null)
+        {
+            into.ShowMessage("Nothing to paste: no files were cut or copied");
             return;
         }
-        if (chosen.Count == 0 || (source.IsLocal && source.Path == CorePath.Root))
-        {
-            source.ShowMessage("Nothing to " + operation.ToString().ToLowerInvariant() + " here");
-            return;
-        }
+        var done = await Transfer(clip.Cut ? FileOperation.Move : FileOperation.Copy, clip.Volume, clip.Items, into, into);
+        if (done && clip.Cut) FileClipboard.Clear();
+    }
+
+    /// Asks once, then hands the work to the core as a background job. True when a job was started.
+    private async Task<bool> Transfer(FileOperation operation, string volume, IReadOnlyList<(string Path, bool IsDirectory)> items, PaneView target, PaneView report)
+    {
+        if (core is null || dialogOpen) return false;
         var transfers = operation is FileOperation.Copy or FileOperation.Move;
         if (transfers)
         {
-            var problem = Refusal(source, chosen, target);
+            var problem = target.IsStale ? "The volume is offline; this is the last listing seen" : Refusal(volume, items, target);
             if (problem is not null)
             {
-                source.ShowMessage(problem);
-                return;
+                report.ShowMessage(problem);
+                return false;
             }
         }
 
-        var what = chosen.Count == 1 ? $"\"{chosen[0].Name}\"" : $"{chosen.Count} items";
+        var what = items.Count == 1 ? $"\"{CorePath.LastComponent(items[0].Path)}\"" : $"{items.Count} items";
         var conflict = new RadioButtons { Header = "If a name is already there", SelectedIndex = 0, Items = { "Skip", "Overwrite", "Keep both" } };
         var dialog = new ContentDialog
         {
@@ -239,7 +255,7 @@ public sealed partial class MainWindow : Window
                 dialog.Content = new StackPanel
                 {
                     Spacing = 12,
-                    Children = { new TextBlock { Text = "to " + (target.IsLocal ? CorePath.Display(target.Path) : target.Path), TextWrapping = TextWrapping.Wrap }, conflict },
+                    Children = { new TextBlock { Text = "to " + target.ShownPath, TextWrapping = TextWrapping.Wrap }, conflict },
                 };
                 break;
             case FileOperation.Trash:
@@ -255,10 +271,10 @@ public sealed partial class MainWindow : Window
         dialogOpen = true;
         ContentDialogResult answer;
         try { answer = await dialog.ShowAsync(); } finally { dialogOpen = false; }
-        source.FocusCursor();
-        if (answer != ContentDialogResult.Primary) return;
+        report.FocusCursor();
+        if (answer != ContentDialogResult.Primary) return false;
 
-        var sources = chosen.Select(row => At(source.Volume, CorePath.Child(source.Path, row.Name))).ToArray();
+        var sources = items.Select(item => At(volume, item.Path)).ToArray();
         try
         {
             if (transfers)
@@ -275,24 +291,28 @@ public sealed partial class MainWindow : Window
             {
                 await core.CallAsync("jobs.submit", new { kind = operation == FileOperation.Trash ? "trash" : "delete", sources });
             }
+            return true;
         }
         catch (RpcException error)
         {
-            source.ShowMessage(error.Message);
+            report.ShowMessage(error.Message);
+            return false;
         }
     }
 
     /// Why a copy or move makes no sense, or null. The same rules as the Mac app's drops (PaneCore.DropRules).
-    private static string? Refusal(PaneView source, List<FileRow> chosen, PaneView target)
+    private static string? Refusal(string volume, IReadOnlyList<(string Path, bool IsDirectory)> items, PaneView target)
     {
-        string from = source.Path, to = target.Path;
-        if (target.IsLocal && to == CorePath.Root) return "The other pane shows the drive list; open a folder there first";
-        if (source.Volume != target.Volume) return null;
-        if (to == from) return "Both panes show the same folder";
-        foreach (var row in chosen.Where(r => r.IsDirectory))
+        var to = target.Path;
+        if (target.IsLocal && to == CorePath.Root) return "This pane shows the drive list; open a folder first";
+        if (volume != target.Volume) return null;
+        foreach (var (path, isDirectory) in items)
         {
-            var folder = CorePath.Child(from, row.Name);
-            if (to == folder || to.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)) return $"\"{row.Name}\" cannot go into itself";
+            if (CorePath.Parent(path).Equals(to, StringComparison.OrdinalIgnoreCase)) return $"\"{CorePath.LastComponent(path)}\" is already in this folder";
+            if (isDirectory && (to.Equals(path, StringComparison.OrdinalIgnoreCase) || to.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"\"{CorePath.LastComponent(path)}\" cannot go into itself";
+            }
         }
         return null;
     }

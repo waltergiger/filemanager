@@ -36,7 +36,8 @@
 
         <!-- IsTabStop: an empty folder has no row to carry the keyboard, so the list itself must be able to. -->
         <ListView x:Name="FileList" Grid.Row="3" SelectionMode="Single" IsDoubleTapEnabled="True" Padding="0" IsTabStop="True" UseSystemFocusVisuals="False"
-                  DoubleTapped="FileList_DoubleTapped" PreviewKeyDown="FileList_PreviewKeyDown" CharacterReceived="FileList_CharacterReceived">
+                  DoubleTapped="FileList_DoubleTapped" PreviewKeyDown="FileList_PreviewKeyDown" CharacterReceived="FileList_CharacterReceived"
+                  ContextRequested="FileList_ContextRequested">
             <ListView.Resources>
                 <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="Transparent" />
                 <CornerRadius x:Key="ListViewItemCornerRadius">0</CornerRadius>
@@ -53,7 +54,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:FileRow">
-                    <Grid Height="{x:Bind local:AppSettings.RowHeight}">
+                    <Grid Height="{x:Bind local:AppSettings.RowHeight}" Opacity="{x:Bind RowOpacity, Mode=OneWay}" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="{x:Bind local:AppSettings.ExtWidth}" />

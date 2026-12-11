@@ -250,3 +250,11 @@
 - A wrong turn worth remembering: the columns looked "star-sized" after scaling. They were correct; the window was only 1133 layout units wide because `AppWindow.Resize` takes physical pixels and the display runs at 150 %. The window is now sized in layout units from `XamlRoot.RasterizationScale`.
 - `inspect-window.ps1`: prints the theme, `-PictureOf <title part>` pictures another window of the app.
 - Next candidates: folder tree in the navigation, drag and drop, clipboard, global hotkey, installer. Mac check of the `core/` changes still pending.
+
+## 2026-12-11 — Windows app: clipboard and pane menu (Windows session)
+- `FileClipboard` keeps what was cut or copied (volume, paths, cut flag) and, for local items, puts storage items plus the paths as text on the Windows clipboard. A private format marks the content as ours; when `ContentChanged` finds the marker gone, a pending cut is dropped.
+- `MainWindow.Transfer` is now the one place that asks and submits a job; F5/F6/F8 (`Run`) and paste (`Paste`) both end there, with the same refusal rules (now including "already in this folder").
+- The pane menu is built on `ContextRequested`, which covers right-click and Shift+F10; `only` makes the commands act on the clicked row when it is not marked and is cleared when the menu closes.
+- Testing touched the Windows clipboard. It held no text beforehand (anything else on it, an image for example, could not be kept) and was cleared afterwards.
+- A cleanup command of the previous step hung because of nested shell quoting; cleanup now runs in PowerShell directly and pushes have a time limit.
+- Next candidates: folder tree in the navigation, drag and drop, global hotkey, installer. Mac check of the `core/` changes still pending.

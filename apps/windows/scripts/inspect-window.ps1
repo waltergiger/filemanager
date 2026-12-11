@@ -112,9 +112,11 @@ $buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | 
 if ($buttons.Count) { "job buttons: " + ($buttons -join ", ") }
 if ($Press) {
     # In the main window first, then in the app's other windows (find, synchronize).
-    $button = $windows | ForEach-Object { Find-All $_ ([System.Windows.Automation.ControlType]::Button) } | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
+    $button = $windows | ForEach-Object { Find-All $_ ([System.Windows.Automation.ControlType]::Button); Find-All $_ ([System.Windows.Automation.ControlType]::MenuItem) } | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
     if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed: $Press" } else { "no button named $Press" }
 }
+$menu = @(Find-All $root ([System.Windows.Automation.ControlType]::MenuItem) | ForEach-Object { $_.Current.Name + $(if (-not $_.Current.IsEnabled) { " (off)" } else { "" }) })
+if ($menu.Count) { "menu: " + ($menu -join " | ") }
 foreach ($t in (Find-All $root ([System.Windows.Automation.ControlType]::Window))) { "dialog: $($t.Current.Name)" }
 
 # Other windows of the app (the F3 viewer): title, note line and the start of the text.
