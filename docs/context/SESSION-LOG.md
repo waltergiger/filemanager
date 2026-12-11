@@ -274,3 +274,10 @@
 - Read through on Windows for Mac risks, without compiling: every Windows branch sits behind `#if os(Windows)` or `#if canImport(...)` and the Mac branch is the old code, with these exceptions that are new code on the Mac too: `RPC/Descriptor.swift` (RPCPeer now reads, writes, closes and shuts down through it), `ServiceAPI/StdioHost.swift` and the target `dualisd`, the `places.list` case in the dispatcher, `SystemSecretStore` as the default of `InProcessService.init`, `dualisctl serve --stdio`, and the helper functions and conditions in `Package.swift`. If one of them fails to compile, that is the place to look first.
 - Worth one manual look in the Mac app after the build: a network volume connects (the RPC peer and the secret store are on its path) and `dualisctl ls ~` answers through the running app (the socket path).
 - Windows work pauses on `core/` until this is back; the next core change planned is file attributes in `Entry` and the wire format.
+
+## 2026-12-11 — Mac check of the core changes made on Windows (Mac session)
+- Pulled up to 023529e. `cd core && swift build && swift test`: builds, 122 tests pass without servers; `core/Package.resolved` unchanged.
+- `./apps/macos/scripts/make-app.sh`: bundle built, signature verifies. Dualis restarted from it.
+- Through the running app's socket: `dualisctl ls ~` lists the home folder; `dualisctl volumes` shows the three SMB volumes online, so the RPC peer and the default secret store work on the Mac. The `dualisctl volumes` call that hung on 2026-12-10 answered at once this time; the cause of that hang was not found (a Keychain prompt after the rebuild is the likeliest).
+- Not checked: the app's windows by eye, `dualisd` and `dualisctl serve --stdio` on the Mac, `make-dmg.sh`, connecting a new volume.
+- Core work on Windows can continue.
