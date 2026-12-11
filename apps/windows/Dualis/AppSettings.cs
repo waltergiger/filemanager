@@ -15,6 +15,12 @@ public sealed class AppSettings
     public string Editor { get; set; } = "notepad.exe";
     /// Shows what the file system marks as hidden and names that start with a dot. Off: they are left out everywhere.
     public bool ShowHidden { get; set; }
+    /// The system-wide key that brings the window to the front; empty switches it off. Alt+Space, the Mac's
+    /// default, opens the window menu on Windows, and Ctrl+Alt+Space is taken by other assistants' quick-entry
+    /// windows, hence this combination.
+    public string Hotkey { get; set; } = "Alt+Shift+Space";
+    /// Pressing the key while the window is in front puts it away again.
+    public bool HotkeyTogglesHide { get; set; } = true;
 
     public static AppSettings Current { get; private set; } = new();
 

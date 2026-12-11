@@ -295,3 +295,10 @@
 - `./apps/macos/scripts/make-app.sh`: bundle built, signature verifies. Dualis restarted from it; `dualisctl ls ~` answers through its socket; the three SMB volumes come online within about half a minute of the start.
 - Not checked: the app's windows by eye, that the Mac listing looks the same as before with the new `flags` field (only the tests speak for it), `make-dmg.sh`.
 - Core work on Windows can continue.
+
+## 2026-12-12 — Windows app: global hotkey (Windows session)
+- `GlobalHotkey`: `RegisterHotKey` on the main window plus a window subclass (comctl32) that picks `WM_HOTKEY` out of the messages; `HotkeySpec` parses and prints combinations and refuses ones that would swallow typing, the rule of the Mac's `Hotkey`.
+- First default was Ctrl+Alt+Space. On this PC another program (the Claude desktop app's quick entry) already holds it, so registration failed silently and the test presses toggled that program's window instead. Two fixes: the default is now Alt+Shift+Space (D49, proposed), and a taken key is reported at start and in Settings.
+- Test method worth keeping: "is the combination free?" is asked from outside by trying to register it, before the app starts and after; only when it turns from free to taken is the key pressed. A failed registration alone does not say who holds the key.
+- Summon minimizes rather than hides, since a hidden window without a tray icon could only come back through the key.
+- Next candidates: drag and drop, installer, more providers. No core change in this step.

@@ -11,6 +11,11 @@ namespace Dualis;
 public sealed partial class MainWindow : Window
 {
     private CoreClient? core;
+    private GlobalHotkey? hotkey;
+    private bool hotkeyTaken;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     private PaneView active;
     private readonly ObservableCollection<JobRow> jobs = [];
     private IReadOnlyList<Place> places = [];
@@ -24,6 +29,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         Closed += (_, _) =>
         {
+            hotkey?.Dispose();
             core?.Dispose();
             // Viewer, find and synchronize windows cannot work without the core; they go with the main window.
             Application.Current.Exit();
@@ -125,6 +131,9 @@ public sealed partial class MainWindow : Window
 
         await AppSettings.Load();
         ApplyAppearance();
+        hotkey = new GlobalHotkey(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        hotkey.Pressed += Summon;
+        ApplyHotkey();
         var session = await Session.Load();
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var forced = Environment.GetEnvironmentVariable("DUALIS_START");
@@ -137,6 +146,8 @@ public sealed partial class MainWindow : Window
                            RightPane.Restore(Tabs(session?.Right), session?.Right?.Active ?? 0, home));
         restoring = false;
         active.FocusCursor();
+        // A key that silently does nothing would be a puzzle; say so once, where the eye is.
+        if (hotkeyTaken) active.ShowMessage($"The key {AppSettings.Current.Hotkey} is used by another program and will not bring Dualis to the front; choose another in Settings");
     }
 
     private static List<PaneTab> Tabs(SavedPane? saved) =>
@@ -387,6 +398,30 @@ public sealed partial class MainWindow : Window
         ShowNavigation();
     }
 
+    /// Takes the key of the settings; remembers when another program already holds it, for the Settings sheet.
+    private void ApplyHotkey()
+    {
+        var spec = HotkeySpec.Parse(AppSettings.Current.Hotkey);
+        hotkeyTaken = hotkey is not null && !hotkey.Register(spec);
+    }
+
+    /// The global key: brings the window to the front from anywhere; pressed while it is in front, puts it away.
+    private void Summon()
+    {
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var presenter = AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter;
+        var minimized = presenter?.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized;
+        if (!minimized && GetForegroundWindow() == handle && AppSettings.Current.HotkeyTogglesHide)
+        {
+            presenter?.Minimize();
+            return;
+        }
+        if (minimized) presenter?.Restore();
+        AppWindow.Show();
+        SetForegroundWindow(handle);
+        active.FocusCursor();
+    }
+
     /// Hidden items are shown or left out everywhere at once: both panes and both trees read again.
     private void SetShowHidden(bool show)
     {
@@ -419,13 +454,44 @@ public sealed partial class MainWindow : Window
         hidden.Click += (_, _) => SetShowHidden(hidden.IsChecked == true);
         var editor = new TextBox { Header = "Editor for F4 (program, started with the file)", Text = settings.Editor, IsSpellCheckEnabled = false };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(editor, "SettingsEditor");
+        // The field takes the next key combination pressed in it; Backspace or Delete switches the key off.
+        var summon = new TextBox { Header = "Key that brings Dualis to the front, from any program", Text = settings.Hotkey, IsReadOnly = true, PlaceholderText = "none (press a combination)" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(summon, "SettingsHotkey");
+        var summonNote = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("Dim") };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(summonNote, "ToolHotkeyNote");
+        void Describe()
+        {
+            summonNote.Text = settings.Hotkey.Length == 0 ? "Switched off." : hotkeyTaken ? "Another program already uses this combination; it will not work until you choose a different one." : "Click the field and press the keys. Needs Ctrl, Alt or Win, or a function key.";
+            summonNote.Foreground = Palette.Brush(hotkeyTaken ? "Mark" : "Dim");
+        }
+        Describe();
+        summon.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is VirtualKey.Tab or VirtualKey.Escape) return;
+            e.Handled = true;
+            if (e.Key is VirtualKey.Back or VirtualKey.Delete && !Held(VirtualKey.Control) && !Held(VirtualKey.Menu))
+            {
+                settings.Hotkey = "";
+            }
+            else
+            {
+                var spec = HotkeySpec.From(e.Key, Held(VirtualKey.Control), Held(VirtualKey.Menu), Held(VirtualKey.Shift), Held(VirtualKey.LeftWindows) || Held(VirtualKey.RightWindows));
+                if (spec is null) return;
+                settings.Hotkey = spec.Display;
+            }
+            summon.Text = settings.Hotkey;
+            ApplyHotkey();
+            Describe();
+        };
+        var toggles = new CheckBox { Content = "Pressing it again puts the window away", IsChecked = settings.HotkeyTogglesHide };
+        toggles.Click += (_, _) => settings.HotkeyTogglesHide = toggles.IsChecked == true;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             RequestedTheme = Root.ActualTheme,
             Title = "Settings",
             CloseButtonText = "Done",
-            Content = new StackPanel { Spacing = 14, Width = 420, Children = { theme, size, hidden, editor } },
+            Content = new StackPanel { Spacing = 14, Width = 420, Children = { theme, size, hidden, editor, summon, summonNote, toggles } },
         };
         // Appearance changes show at once, behind the sheet; there is nothing to confirm or to take back.
         theme.SelectionChanged += (_, _) =>
