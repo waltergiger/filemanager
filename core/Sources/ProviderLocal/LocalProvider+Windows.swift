@@ -255,7 +255,11 @@ enum BulkLister {
             // Follow the link once so Enter on a linked folder navigates and a linked file shows its real size.
             (kind, size) = target
         }
-        return Entry(name: name, kind: kind, isLink: isLink, size: size, modified: WinPath.seconds(written), mode: WinPath.mode(attributes))
+        var flags: Entry.Flags = []
+        if attributes & DWORD(FILE_ATTRIBUTE_HIDDEN) != 0 { flags.insert(.hidden) }
+        if attributes & DWORD(FILE_ATTRIBUTE_SYSTEM) != 0 { flags.insert(.system) }
+        if attributes & DWORD(FILE_ATTRIBUTE_READONLY) != 0 { flags.insert(.readOnly) }
+        return Entry(name: name, kind: kind, isLink: isLink, size: size, modified: WinPath.seconds(written), mode: WinPath.mode(attributes), flags: flags)
     }
 
     /// FindFirstFileEx with the basic info level and large fetch returns name, attributes, size and time for many

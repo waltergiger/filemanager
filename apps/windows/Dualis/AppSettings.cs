@@ -13,6 +13,8 @@ public sealed class AppSettings
     public double FontSize { get; set; } = 12;
     /// The program F4 starts with the file as its one argument.
     public string Editor { get; set; } = "notepad.exe";
+    /// Shows what the file system marks as hidden and names that start with a dot. Off: they are left out everywhere.
+    public bool ShowHidden { get; set; }
 
     public static AppSettings Current { get; private set; } = new();
 

@@ -79,3 +79,26 @@ func benchmark100kEntries() async throws {
     print("BENCH list 100k: \(listTime)")
     #expect(entries.count == 100_000)
 }
+
+#if os(Windows)
+import WinSDK
+
+@Test func windowsAttributesBecomeFlags() async throws {
+    let dir = try makeTempDir()
+    defer {
+        // A read-only file cannot be deleted until the attribute is taken off again.
+        _ = (dir.path + "/locked.txt").withCString(encodedAs: UTF16.self) { SetFileAttributesW($0, DWORD(FILE_ATTRIBUTE_NORMAL)) }
+        try? FileManager.default.removeItem(at: dir)
+    }
+    for name in ["plain.txt", "secret.txt", "locked.txt"] { FileManager.default.createFile(atPath: dir.path + "/" + name, contents: Data("x".utf8)) }
+    #expect((dir.path + "/secret.txt").withCString(encodedAs: UTF16.self) { SetFileAttributesW($0, DWORD(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) })
+    #expect((dir.path + "/locked.txt").withCString(encodedAs: UTF16.self) { SetFileAttributesW($0, DWORD(FILE_ATTRIBUTE_READONLY)) })
+
+    let byName = Dictionary(uniqueKeysWithValues: try await LocalProvider().listAll(dir.path).map { ($0.name, $0) })
+    #expect(byName["plain.txt"]?.flags == [])
+    #expect(byName["secret.txt"]?.flags == [.hidden, .system])
+    #expect(byName["secret.txt"]?.isHidden == true)
+    #expect(byName["locked.txt"]?.flags == [.readOnly])
+    #expect(try await LocalProvider().stat(dir.path + "/secret.txt").flags == [.hidden, .system])
+}
+#endif

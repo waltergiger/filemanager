@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
             nav.TreeChanged += SaveSession;
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
             pane.PasteRequested += p => _ = Paste(p);
+            pane.HiddenToggled += () => SetShowHidden(!AppSettings.Current.ShowHidden);
             pane.FoldersChanged += _ => { LeftNav.RefreshTree(); RightNav.RefreshTree(); };
         }
         Activate(LeftPane);
@@ -386,6 +387,19 @@ public sealed partial class MainWindow : Window
         ShowNavigation();
     }
 
+    /// Hidden items are shown or left out everywhere at once: both panes and both trees read again.
+    private void SetShowHidden(bool show)
+    {
+        if (AppSettings.Current.ShowHidden == show) return;
+        AppSettings.Current.ShowHidden = show;
+        AppSettings.Save();
+        foreach (var pane in Panes)
+        {
+            _ = pane.Reload();
+            Nav(pane).RefreshTree();
+        }
+    }
+
     private void ThemeButton_Click(object sender, RoutedEventArgs e)
     {
         AppSettings.Current.Theme = Palette.IsLight ? "dark" : "light";
@@ -401,6 +415,8 @@ public sealed partial class MainWindow : Window
         var settings = AppSettings.Current;
         var theme = new RadioButtons { Header = "Appearance", MaxColumns = 3, Items = { "Dark", "Light", "As Windows" }, SelectedIndex = settings.Theme switch { "light" => 1, "system" => 2, _ => 0 } };
         var size = new ComboBox { Header = "Text size of the file lists", ItemsSource = new[] { 10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0 }, SelectedItem = settings.FontSize, Width = 220 };
+        var hidden = new CheckBox { Content = "Show hidden files and folders (Ctrl+H)", IsChecked = settings.ShowHidden };
+        hidden.Click += (_, _) => SetShowHidden(hidden.IsChecked == true);
         var editor = new TextBox { Header = "Editor for F4 (program, started with the file)", Text = settings.Editor, IsSpellCheckEnabled = false };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(editor, "SettingsEditor");
         var dialog = new ContentDialog
@@ -409,7 +425,7 @@ public sealed partial class MainWindow : Window
             RequestedTheme = Root.ActualTheme,
             Title = "Settings",
             CloseButtonText = "Done",
-            Content = new StackPanel { Spacing = 14, Width = 420, Children = { theme, size, editor } },
+            Content = new StackPanel { Spacing = 14, Width = 420, Children = { theme, size, hidden, editor } },
         };
         // Appearance changes show at once, behind the sheet; there is nothing to confirm or to take back.
         theme.SelectionChanged += (_, _) =>

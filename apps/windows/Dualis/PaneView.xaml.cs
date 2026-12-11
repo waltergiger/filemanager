@@ -51,6 +51,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView, FileOperation>? OperationRequested;
     /// Raised when this pane itself added or renamed a folder (not through a job), so the trees can look again.
     public event Action<PaneView>? FoldersChanged;
+    /// Raised by Ctrl+H; hidden items are a setting of the whole app, so the window switches it.
+    public event Action? HiddenToggled;
     /// Raised by Ctrl+V and the Paste command; the window runs it, since it ends in the same sheet as F5 and F6.
     public event Action<PaneView>? PasteRequested;
 
@@ -102,13 +104,14 @@ public sealed partial class PaneView : UserControl
         var mine = ++generation;
         StatusText.Text = "Reading " + Shown(on, target) + " …";
         List<FileRow> listed;
+        int hiddenLeftOut;
         bool stale;
         try
         {
             var reply = await core.CallAsync("fs.list", new { path = new { volume = on, path = target } });
             stale = reply.TryGetProperty("stale", out var flag) && flag.ValueKind == JsonValueKind.True;
             // Parsing and sorting a large folder stays off the UI thread.
-            listed = await Task.Run(() => Rows(reply, target));
+            (listed, hiddenLeftOut) = await Task.Run(() => Rows(reply, target));
         }
         catch (RpcException error)
         {
@@ -119,6 +122,7 @@ public sealed partial class PaneView : UserControl
 
         Volume = on;
         IsStale = stale;
+        leftOut = hiddenLeftOut;
         Path = target;
         rows = listed;
         ShowCut();
@@ -163,19 +167,27 @@ public sealed partial class PaneView : UserControl
         else FileList.Focus(FocusState.Programmatic);
     }
 
-    private static List<FileRow> Rows(JsonElement reply, string folder)
+    private int leftOut;
+
+    private static (List<FileRow> Rows, int Hidden) Rows(JsonElement reply, string folder)
     {
         var rows = new List<FileRow>();
+        var hidden = 0;
+        var showHidden = AppSettings.Current.ShowHidden;
         if (reply.TryGetProperty("entries", out var entries))
         {
-            foreach (var entry in entries.EnumerateArray()) rows.Add(FileRow.From(entry));
+            foreach (var entry in entries.EnumerateArray())
+            {
+                var row = FileRow.From(entry);
+                if (row.IsHidden && !showHidden) hidden++; else rows.Add(row);
+            }
         }
         // Folders first, then by name without regard to case.
         rows.Sort((a, b) => a.IsDirectory != b.IsDirectory
             ? (a.IsDirectory ? -1 : 1)
             : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
         if (folder != CorePath.Root) rows.Insert(0, FileRow.Parent);
-        return rows;
+        return (rows, hidden);
     }
 
     private void UpdateStatus()
@@ -187,7 +199,8 @@ public sealed partial class PaneView : UserControl
             return;
         }
         var folders = rows.Count(r => r.IsDirectory && !r.IsParent);
-        StatusText.Text = $"{folders} folders, {rows.Count(r => !r.IsDirectory)} files" + (IsStale ? " · offline: the last listing seen" : "");
+        StatusText.Text = $"{folders} folders, {rows.Count(r => !r.IsDirectory)} files"
+            + (leftOut > 0 ? $" · {leftOut} hidden (Ctrl+H shows)" : "") + (IsStale ? " · offline: the last listing seen" : "");
     }
 
     // MARK: Tabs
@@ -357,6 +370,9 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.R when Down(VirtualKey.Control):
                 _ = Reload();
+                break;
+            case VirtualKey.H when Down(VirtualKey.Control):
+                HiddenToggled?.Invoke();
                 break;
             case VirtualKey.C when Down(VirtualKey.Control):
                 Take(cut: false);

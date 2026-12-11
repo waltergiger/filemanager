@@ -18,6 +18,9 @@ public sealed class FileRow : INotifyPropertyChanged
     public bool IsParent { get; init; }
     public long Size { get; init; }
     public double Modified { get; init; }
+    /// Hidden by the file system's mark or by a leading dot, as the core decides it.
+    public bool IsHidden { get; init; }
+    public bool IsSystem { get; init; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -35,7 +38,8 @@ public sealed class FileRow : INotifyPropertyChanged
         }
     }
 
-    public double RowOpacity => isCut ? 0.4 : 1;
+    // Hidden items, when they are shown at all, are drawn paler than the rest; a cut row paler still.
+    public double RowOpacity => isCut ? 0.4 : IsHidden ? 0.6 : 1;
 
     public bool IsMarked
     {
@@ -72,6 +76,8 @@ public sealed class FileRow : INotifyPropertyChanged
         IsDirectory = entry.TryGetProperty("kind", out var kind) && kind.GetString() == "dir",
         Size = entry.TryGetProperty("size", out var size) && size.TryGetInt64(out var bytes) ? bytes : 0,
         Modified = entry.TryGetProperty("modified", out var modified) && modified.TryGetDouble(out var seconds) ? seconds : 0,
+        IsHidden = entry.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.True,
+        IsSystem = entry.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.True,
     };
 
     public static string FormatSize(long bytes)

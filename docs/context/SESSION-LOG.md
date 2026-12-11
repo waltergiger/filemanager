@@ -281,3 +281,11 @@
 - Through the running app's socket: `dualisctl ls ~` lists the home folder; `dualisctl volumes` shows the three SMB volumes online, so the RPC peer and the default secret store work on the Mac. The `dualisctl volumes` call that hung on 2026-12-10 answered at once this time; the cause of that hang was not found (a Keychain prompt after the rebuild is the likeliest).
 - Not checked: the app's windows by eye, `dualisd` and `dualisctl serve --stdio` on the Mac, `make-dmg.sh`, connecting a new volume.
 - Core work on Windows can continue.
+
+## 2026-12-11 — File attributes in the core, hidden items in the Windows app (Windows session)
+- Owner agreed after the Mac check. `Entry.Flags` is an option set; `Entry` decodes by hand so that cached listings without `flags` stay readable. `WireEntry` gained `hidden` (the core's whole rule, dot names included), `system`, `readOnly`, each only when true, so existing clients and plugins see no difference.
+- Only `LocalProvider+Windows.swift` sets flags. The Mac local provider is untouched (rule: never change Mac behaviour to serve Windows); reporting `UF_HIDDEN` there would be a decision for the Mac side.
+- Windows app: `AppSettings.ShowHidden`, filtering when rows are built, Ctrl+H, a checkbox in Settings; the navigation tree now uses the `hidden` field instead of guessing from a leading dot or dollar sign.
+- Tooling: a shell here-document turned `\\` into `\` inside a Swift test once more; paths in tests are now written with forward slashes.
+- Windows tests: 81 pass, 10 skipped (the WebDAV suites need their server), 20 fail for the known reasons.
+- **Pending: Mac check of the core changes after 023529e** (`cd core && swift test`, `./apps/macos/scripts/make-app.sh`). Expected on the Mac: 125 tests (122 plus three; the fourth new test is Windows-only).

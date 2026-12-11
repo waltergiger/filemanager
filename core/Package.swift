@@ -62,7 +62,7 @@ let allTargets: [Target] = [
     .testTarget(name: "ToolsTests", dependencies: ["Tools", "ProviderLocal", "VFSCore"]),
     .testTarget(name: "ServiceAPITests", dependencies: ["ServiceAPI", "Volumes", "DualisKit", "dualisctl", "dualis-plugin-memory"]),
     .testTarget(name: "ProviderNFSTests", dependencies: ["ProviderNFS", "VFSCore"]),
-    .testTarget(name: "RPCTests", dependencies: ["RPC"]),
+    .testTarget(name: "RPCTests", dependencies: ["RPC", "DualisKit"]),
     .testTarget(name: "ProviderPluginTests", dependencies: ["ProviderPlugin", "VFSCore", "dualis-plugin-memory"]),
     .testTarget(name: "PaneCoreTests", dependencies: ["PaneCore"]),
 ]

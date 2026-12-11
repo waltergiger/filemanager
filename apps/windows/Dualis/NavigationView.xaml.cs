@@ -110,20 +110,22 @@ public sealed partial class NavigationView : UserControl
         TreeChanged?.Invoke();
     }
 
-    /// Lists the folders below a branch. Only folders, without those starting with a dot or a dollar sign.
+    /// Lists the folders below a branch. Only folders, and hidden ones only when the app shows hidden items.
     private async Task Load(string key)
     {
         if (core is null) return;
         var split = key.IndexOf('\n');
         string volume = key[..split], path = key[(split + 1)..];
         if (!children.ContainsKey(key)) children[key] = null;
+        var showHidden = AppSettings.Current.ShowHidden;
         try
         {
             var reply = await core.CallAsync("fs.list", new { path = new { volume, path } });
             var folders = await Task.Run(() => reply.GetProperty("entries").EnumerateArray()
                 .Where(e => e.GetProperty("kind").GetString() == "dir")
+                .Where(e => showHidden || !(e.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.True))
                 .Select(e => e.GetProperty("name").GetString() ?? "")
-                .Where(n => n.Length > 0 && n[0] != '.' && n[0] != '$')
+                .Where(n => n.Length > 0)
                 .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList());
             hiddenCount[key] = Math.Max(0, folders.Count - LevelLimit);
             children[key] = folders.Take(LevelLimit).ToList();

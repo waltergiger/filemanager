@@ -1,3 +1,4 @@
+import DualisKit
 import Foundation
 import RPC
 import Testing
@@ -94,4 +95,17 @@ struct RPCOverUnixSocket {
             #expect(RPCError(e).vfs == e)
         }
     }
+}
+
+@Test func entryMarksTravelOnlyWhenSet() throws {
+    let plain = WireEntry(Entry(name: "a.txt", kind: .file, size: 1))
+    #expect(plain.hidden == nil && plain.system == nil && plain.readOnly == nil)
+    let json = String(decoding: try JSONEncoder().encode(plain), as: UTF8.self)
+    #expect(!json.contains("hidden") && !json.contains("system") && !json.contains("readOnly"))
+
+    let marked = WireEntry(Entry(name: "pagefile.sys", kind: .file, flags: [.hidden, .system]))
+    #expect(marked.hidden == true && marked.system == true && marked.readOnly == nil)
+    #expect(marked.entry.flags == [.hidden, .system])
+    // A leading dot counts as hidden for whoever reads the wire, without a mark from the file system.
+    #expect(WireEntry(Entry(name: ".ssh", kind: .directory)).hidden == true)
 }
