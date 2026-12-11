@@ -302,3 +302,11 @@
 - Test method worth keeping: "is the combination free?" is asked from outside by trying to register it, before the app starts and after; only when it turns from free to taken is the key pressed. A failed registration alone does not say who holds the key.
 - Summon minimizes rather than hides, since a hidden window without a tray icon could only come back through the key.
 - Next candidates: drag and drop, installer, more providers. No core change in this step.
+
+## 2026-12-12 — Windows distribution: self-contained folder, zip, per-user install (Windows session)
+- `make-dist.ps1` in `apps/windows/scripts`, with `dist/Install.ps1`, `dist/Uninstall.ps1`, `dist/README.txt` copied into the package. Output goes to `build/`, which git ignores.
+- `dotnet publish` of the unpackaged WinUI app leaves out the compiled XAML (`*.xbf`); the published program dies in Microsoft.UI.Xaml.dll before a window appears (event log: exception 0xc000027b). The package is therefore made from `dotnet build -c Release -r win-x64 --self-contained`, and the script stops if `MainWindow.xbf`, `Dualis.pri` or `coreclr.dll` is missing.
+- The core needs the Swift runtime DLLs (the whole runtime folder is copied, found through `swiftCore.dll` on the path) and `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` from System32.
+- Proof of independence used here: start the unpacked program with `PATH` reduced to the Windows folders and read from the running processes where each runtime was loaded from. It is not a substitute for a clean PC.
+- No setup program: Inno Setup, WiX, makeappx and signtool are not installed, and an MSIX needs a certificate the owner would have to trust on every PC. The per-user script install is the Windows counterpart of the Mac's unsigned disk image for now.
+- No core change in this step.
