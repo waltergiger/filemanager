@@ -63,6 +63,10 @@ public struct PluginRegistry: Sendable {
     /// installed: inside the plugin's own folder, owned by the user, and not replaceable by other accounts.
     private static func check(_ plugin: InstalledPlugin, folder: String) -> String? {
         guard plugin.manifest.id == folder, isValidID(folder) else { return "The id in plugin.json does not match the folder name" }
+        #if os(Windows)
+        // Owner and write access are a question of ACLs here. Until that check exists no plugin is started at all.
+        return "Plugins are not supported on Windows yet"
+        #else
         let home = plugin.directory.resolvingSymlinksInPath().path
         guard plugin.executable.path.hasPrefix(home + "/") else { return "The program is outside the plugin's folder" }
         for path in [home, plugin.executable.path] {
@@ -74,5 +78,6 @@ public struct PluginRegistry: Sendable {
         }
         guard FileManager.default.isExecutableFile(atPath: plugin.executable.path) else { return "The program is not executable" }
         return nil
+        #endif
     }
 }

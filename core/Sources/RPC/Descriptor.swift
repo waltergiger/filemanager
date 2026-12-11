@@ -1,0 +1,42 @@
+import Foundation
+#if os(Windows)
+import WinSDK
+#endif
+
+/// The few descriptor calls a conversation needs, so RPCPeer reads the same on every system.
+public enum Descriptor {
+    #if os(Windows)
+    public static let standardInput: Int32 = 0
+    public static let standardOutput: Int32 = 1
+
+    /// The C runtime would otherwise translate line ends and stop reading at Ctrl-Z.
+    public static func makeBinary(_ fd: Int32) { _ = _setmode(fd, _O_BINARY) }
+
+    /// A descriptor for a copy of a handle Foundation owns (a Pipe's end), so each side closes only its own.
+    public static func adopt(_ handle: HANDLE) -> Int32 {
+        var copy: HANDLE?
+        guard DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)), let copy else { return -1 }
+        return _open_osfhandle(Int(bitPattern: copy), _O_BINARY)
+    }
+
+    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { Int(_read(fd, buffer, UInt32(clamping: count))) }
+    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { Int(_write(fd, buffer, UInt32(clamping: count))) }
+    static func close(_ fd: Int32) { _ = _close(fd) }
+
+    /// Wakes a thread blocked in `read` on this descriptor.
+    static func interrupt(_ fd: Int32) {
+        let handle = HANDLE(bitPattern: _get_osfhandle(fd))
+        if let handle, handle != INVALID_HANDLE_VALUE { CancelIoEx(handle, nil) }
+    }
+    #else
+    public static let standardInput: Int32 = STDIN_FILENO
+    public static let standardOutput: Int32 = STDOUT_FILENO
+
+    public static func makeBinary(_ fd: Int32) {}
+
+    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { Foundation.read(fd, buffer, count) }
+    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { Foundation.write(fd, buffer, count) }
+    static func close(_ fd: Int32) { _ = Foundation.close(fd) }
+    static func interrupt(_ fd: Int32) { shutdown(fd, SHUT_RDWR) }
+    #endif
+}

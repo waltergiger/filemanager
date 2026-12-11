@@ -23,7 +23,9 @@ public enum PluginServer {
 
     public static func run(_ make: @escaping @Sendable (Setup) async throws -> any FileProvider) -> Never {
         let holder = Holder()
-        let peer = RPCPeer(input: STDIN_FILENO, output: STDOUT_FILENO, closeDescriptors: false) { method, params, _ in
+        Descriptor.makeBinary(Descriptor.standardInput)
+        Descriptor.makeBinary(Descriptor.standardOutput)
+        let peer = RPCPeer(input: Descriptor.standardInput, output: Descriptor.standardOutput, closeDescriptors: false) { method, params, _ in
             func path(_ key: String = "path") throws -> String {
                 guard let p = params[key].string else { throw RPCError.invalidParams("missing \"\(key)\"") }
                 return p

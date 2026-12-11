@@ -1,5 +1,8 @@
 import Foundation
 import VFSCore
+#if os(Windows)
+import WinSDK
+#endif
 
 /// Where an rclone remote-control server listens and how to sign in to it.
 public struct RcloneEndpoint: Sendable {
@@ -32,6 +35,29 @@ public actor RcloneDaemon {
         lock.unlock()
     }
 
+    #if os(Windows)
+    public static func findBinary() -> String? {
+        let candidates = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ";").map { String($0) + "\\rclone.exe" }
+        return candidates.first { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    private static func freePort() -> Int? {
+        var data = WSADATA()
+        guard WSAStartup(0x0202, &data) == 0 else { return nil }
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        guard s != INVALID_SOCKET else { return nil }
+        defer { closesocket(s) }
+        var addr = sockaddr_in()
+        addr.sin_family = ADDRESS_FAMILY(AF_INET)
+        addr.sin_addr.S_un.S_addr = inet_addr("127.0.0.1")
+        addr.sin_port = 0
+        var length = Int32(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &addr) { p in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, length) == 0 && getsockname(s, $0, &length) == 0 }
+        }
+        return bound ? Int(UInt16(bigEndian: addr.sin_port)) : nil
+    }
+    #else
     public static func findBinary() -> String? {
         let candidates = ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone", "/usr/bin/rclone"]
             + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { $0 + "/rclone" }
@@ -53,6 +79,7 @@ public actor RcloneDaemon {
         }
         return bound ? Int(UInt16(bigEndian: addr.sin_port)) : nil
     }
+    #endif
 
     public func ensureRunning() async throws -> RcloneEndpoint {
         if let endpoint, process?.isRunning == true { return endpoint }

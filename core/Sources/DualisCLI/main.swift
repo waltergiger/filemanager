@@ -1,5 +1,8 @@
 import Foundation
 import ServiceAPI
+#if os(Windows)
+import WinSDK
+#endif
 
 let usage = """
 dualisctl — Dualis from the command line
@@ -28,6 +31,7 @@ dualisctl — Dualis from the command line
   watch                              print job and volume changes as they happen
   rpc <method> [json]                call any method directly
   serve                              run the core without the app and answer on the socket
+  serve --stdio                      the same over standard input and output, for a front end that starts it
 
   Global: --json (machine-readable) · --standalone (do not use a running Dualis) · --home <dir>
   A password is read from the terminal, from standard input with --password-stdin, or from DUALIS_PASSWORD.
@@ -68,8 +72,12 @@ func number(_ name: String) throws -> JSONValue {
 }
 
 let asJSON = flag("--json")
-let supportDir = (options["--home"] ?? ProcessInfo.processInfo.environment["DUALIS_HOME"]).map { URL(fileURLWithPath: $0) }
-    ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dualis")
+#if os(Windows)
+let defaultSupportDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APPDATA"] ?? NSHomeDirectory()).appendingPathComponent("Dualis")
+#else
+let defaultSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dualis")
+#endif
+let supportDir = (options["--home"] ?? ProcessInfo.processInfo.environment["DUALIS_HOME"]).map { URL(fileURLWithPath: $0) } ?? defaultSupportDir
 
 // MARK: Backend
 
@@ -141,9 +149,24 @@ func readPassword(for url: String) throws -> JSONValue {
     if let env = ProcessInfo.processInfo.environment["DUALIS_PASSWORD"] { return .string(env) }
     let scheme = url.split(separator: ":").first.map(String.init) ?? ""
     // Key files, anonymous FTP, rclone remotes and plugins may need no password; only ask when someone can answer.
+    #if os(Windows)
+    let console = GetStdHandle(STD_INPUT_HANDLE)
+    var mode: DWORD = 0
+    guard GetConsoleMode(console, &mode), !flag("--key"), !["rclone", "plugin", "nfs"].contains(scheme) else { return nil }
+    FileHandle.standardError.write(Data("Password (empty for none): ".utf8))
+    // Typed without echo, as getpass does elsewhere.
+    SetConsoleMode(console, mode & ~DWORD(ENABLE_ECHO_INPUT))
+    defer {
+        SetConsoleMode(console, mode)
+        FileHandle.standardError.write(Data("\n".utf8))
+    }
+    guard let typed = readLine(strippingNewline: true), !typed.isEmpty else { return nil }
+    return .string(typed)
+    #else
     guard isatty(STDIN_FILENO) == 1, !flag("--key"), !["rclone", "plugin", "nfs"].contains(scheme) else { return nil }
     guard let typed = getpass("Password (empty for none): "), typed.pointee != 0 else { return nil }
     return .string(String(cString: typed))
+    #endif
 }
 
 func volumeParams(_ url: String) throws -> JSONValue {
@@ -201,11 +224,32 @@ func run() async throws {
     }
     if command == "help" { return out(usage) }
 
+    if command == "serve", flag("--stdio") {
+        // The conversation runs over this process's own input and output: only the program that started it can talk to it.
+        let service = InProcessService(supportDir: supportDir)
+        let dispatcher = ServiceDispatcher(service: service)
+        Descriptor.makeBinary(Descriptor.standardInput)
+        Descriptor.makeBinary(Descriptor.standardOutput)
+        let peer = RPCPeer(input: Descriptor.standardInput, output: Descriptor.standardOutput, closeDescriptors: false) { method, params, peer in
+            try await dispatcher.handle(method, params) { peer.notify($0, $1) }
+        }
+        // End of input means the front end is gone; the core must not outlive it.
+        peer.setCloseHandler {
+            service.shutdown()
+            exit(0)
+        }
+        peer.start()
+        while true { try await Task.sleep(for: .seconds(3600)) }
+    }
+
     if command == "serve" {
         let service = InProcessService(supportDir: supportDir)
         let socket = ServiceSocket(service: service, path: ServiceSocket.path(in: supportDir))
         do { try socket.start() } catch UnixSocketError.inUse { throw Fail(message: "Dualis is already running and answering on the socket") }
         out("Serving on \(ServiceSocket.path(in: supportDir))")
+        #if os(Windows)
+        while true { try await Task.sleep(for: .seconds(3600)) }
+        #else
         // Signals arrive as events on a queue, so leaving cleans up the socket file and helper processes.
         signal(SIGINT, SIG_IGN)
         signal(SIGTERM, SIG_IGN)
@@ -223,6 +267,7 @@ func run() async throws {
             try await Task.sleep(for: .seconds(3600))
             _ = sources.count
         }
+        #endif
     }
 
     if command == "plugin", args.first == "install" {
@@ -393,8 +438,14 @@ func run() async throws {
 }
 
 // A closed pipe on the reading side (`dualisctl find … | head`) ends the program quietly instead of with a crash report.
+#if os(Windows)
+// The C runtime has no line buffering; the console is switched to UTF-8 so names and marks print as they are.
+setvbuf(stdout, nil, _IONBF, 0)
+SetConsoleOutputCP(UINT(CP_UTF8))
+#else
 signal(SIGPIPE, SIG_DFL)
 setvbuf(stdout, nil, _IOLBF, 0)
+#endif
 
 Task {
     do {

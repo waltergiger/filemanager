@@ -1,5 +1,8 @@
 import DualisKit
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import VFSCore
 
 public struct RcloneConfig: Sendable {

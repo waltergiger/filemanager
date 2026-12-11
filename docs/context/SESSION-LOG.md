@@ -165,3 +165,12 @@
 - `make-app.sh` builds the app from `apps/macos` and `dualisctl` + sample plugin from `core` (two build folders).
 - Brief for the Windows session: `docs/context/WINDOWS.md`. Decisions D45, D46.
 - On the Mac after the split: core builds, 121 tests pass, `make-app.sh` produces a signed bundle, bundled `dualisctl` runs. The rebuilt app starts and creates its socket; a `dualisctl volumes` call against it did not return within two minutes and was stopped, cause not looked into. Not done: `make-dmg.sh`, anything on Windows.
+
+## 2026-12-11 — Windows feasibility spike (Windows session)
+- Way A confirmed: the core builds on Windows (Swift 6.4.3) with local provider, jobs, tools, volumes, RPC, plugin host, rclone and `dualisctl`; SFTP, SMB, FTP, Archive, NFS and WebDAV are left out there by the manifest. Details, test numbers and effort guesses are in `WINDOWS.md`.
+- `dualisctl` on real folders: list, stat, copy, move, checksum, compare, Recycle Bin, a 351-character path. `serve --stdio` answered a second process over pipes.
+- Tests on Windows: 103 run, 76 pass, 7 skipped, 20 fail (socket stub 10, plugins refused 4, symbolic links need Developer Mode 4, archive provider 1, Unix paths in a test 1).
+- Gotchas: Visual Studio 2026's C++ library refuses Clang 21, build with `-Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`; `wincred.h` is not in Swift's WinSDK module (header-only target `CWinCred`); `_IOLBF` is invalid for `setvbuf` on Windows; a Windows build rewrites `Package.resolved`, which must not be committed; FindFirstFile below a file says "path not found", not "not a directory".
+- The antivirus (Avira) removed `git.exe` and the Swift compiler programs mid-session; the owner restored them.
+- Proposed D47 (stdio transport) and D48 (Windows path shape).
+- **Pending: the Mac has not built or tested these `core/` changes.** Run `cd core && swift test` and `./apps/macos/scripts/make-app.sh` there.

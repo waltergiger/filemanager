@@ -3,6 +3,7 @@ import Foundation
 import RPC
 import Tools
 import Operations
+import ProviderLocal
 import Volumes
 
 @_exported import enum RPC.JSONValue
@@ -11,6 +12,7 @@ import Volumes
 @_exported import enum RPC.UnixSocketError
 @_exported import struct RPC.RPCError
 @_exported import class RPC.RPCPeer
+@_exported import enum RPC.Descriptor
 
 /// The service as a table of named methods taking and returning JSON. The control socket and the command line tool
 /// both go through it, so everything the UI can do is reachable headless, and nothing else is.
@@ -59,8 +61,15 @@ public actor ServiceDispatcher {
             return VFSPath(volume: try volumeID(volume), path: path)
         }
         guard let text = value.string, !text.isEmpty else { throw RPCError.invalidParams("a path is missing") }
+        #if os(Windows)
+        // "C:\x" and "\\server\share" are local paths here, so a volume cannot be addressed by a one-letter name.
+        if WinPath.isNative(text) { return VFSPath(path: WinPath.vfs(fromNative: text)) }
+        let home = WinPath.vfs(fromNative: NSHomeDirectory())
+        #else
+        let home = NSHomeDirectory()
+        #endif
         if text.hasPrefix("/") { return VFSPath(path: text) }
-        if text == "~" || text.hasPrefix("~/") { return VFSPath(path: NSHomeDirectory() + text.dropFirst()) }
+        if text == "~" || text.hasPrefix("~/") { return VFSPath(path: home + text.dropFirst()) }
         if text.hasPrefix("archive:") {
             let rest = text.dropFirst("archive:".count)
             let cut = rest.range(of: "!")

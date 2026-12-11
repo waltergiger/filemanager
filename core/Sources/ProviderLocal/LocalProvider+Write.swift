@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import Darwin
 import DualisKit
 import Foundation
@@ -107,3 +108,4 @@ extension LocalProvider {
         }
     }
 }
+#endif

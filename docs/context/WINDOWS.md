@@ -1,6 +1,6 @@
 # Windows version — brief for the Windows session
 
-_Written 2026-12-10 on the Mac. Nothing here has been compiled or run on Windows; every statement about Windows is an expectation to verify._
+_Written 2026-12-10 on the Mac as a list of expectations; the spike result below (2026-12-11) is what was actually built and run on Windows._
 
 ## Goal
 Dualis for Windows with the same behaviour as the Mac app (see `STATUS.md` for the feature list, `design/canvas/` for the look): dual pane, tabs, a navigation per pane, permanent volumes that only turn pale when unreachable, dark mode by default.
@@ -29,6 +29,75 @@ In `core/`, on Windows:
    - `core/Package.swift` says `platforms: [.macOS(.v14)]` and links `curl` and `archive` unconditionally; providers that cannot build yet should be excluded on Windows with conditions in the manifest, not deleted.
 2. Smallest proof: `DualisKit`, `VFSCore`, `ProviderLocal`, `Operations`, `Tools`, `RPC`, `PaneCore`, `Volumes`, `ServiceAPI`, `dualisctl` build; `dualisctl` lists `C:\` ; `swift test` for those modules.
 3. Write the result into this file (what built, what did not, effort guess per provider) and into `SESSION-LOG.md`, push, and tell the owner before starting the UI.
+
+### Spike result, 2026-12-11 (Windows session)
+**Verdict: way A works.** The core builds on Windows with the local provider, jobs, tools, volumes, RPC and `dualisctl`; a front end can drive it over JSON-RPC on standard input and output.
+
+Machine: Windows 11 Pro 26200, Swift 6.4.3 (`x86_64-unknown-windows-msvc`), Visual Studio 2026 (MSVC 14.52).
+
+Build and test on Windows:
+```
+cd core
+swift build -Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+swift test  -Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+```
+The flag is needed because the C++ library of Visual Studio 2026 demands Clang 22 and Swift 6.4.3 ships Clang 21 (hits BoringSSL in swift-crypto). It goes away with a newer toolchain.
+
+**Builds:** `DualisKit`, `VFSCore`, `ProviderLocal`, `PaneCore`, `Operations`, `Volumes`, `Tools`, `RPC`, `ProviderPlugin`, `ProviderRclone`, `ServiceAPI`, `dualisctl`, `dualis-plugin-memory`, and all their test targets.
+
+**Left out on Windows by the manifest (`notOnWindows` in `core/Package.swift`), unchanged for the Mac:** `ProviderSFTP`, `ProviderSMB`, `ProviderFTP`, `ProviderArchive`, `ProviderNFS`, `ProviderWebDAV`. `ServiceAPI` wires each provider under `#if canImport(...)`; a volume of a missing protocol stays offline with "This protocol is not available yet".
+
+**Checked by running `dualisctl` (standalone):** `ls C:\`, `ls /` (drive list), `stat`, `mkdir`, `cp`, `sum` (SHA-256 equals `Get-FileHash`), `cmp`, `mv --keep-both`, `rm` (the file was then found in the Recycle Bin), a folder 351 characters deep, "Not a folder" / "Folder not found" errors. `serve --stdio` driven from another process: listing of `C:\Windows\System32` (4889 entries) answered in about 200 ms in a debug build, and the core exits when its input closes.
+
+**Tests:** 103 run, 76 pass, 7 skipped (need servers), 20 fail. None of the 20 is a wrong result of ported code:
+- 10: the Unix socket is a stub on Windows (`RPCOverUnixSocket` 5, `HeadlessOverTheSocket` 5).
+- 4: plugins are refused on Windows on purpose (`PluginHost`), see below.
+- 4: the tests create symbolic links, which Windows only allows with Developer Mode or as administrator (`FindFiles` 2, `bulkListingMatchesFileManager`, `permanentDeleteRemovesTreeButNotLinkTargets`).
+- 1: needs the archive provider (`archiveUnpacksThroughTheEngine`).
+- 1: the test itself uses `/etc/hosts` and `/usr` (`errorsAreMappedNotThrownRaw`).
+
+**What was done in `core/`** (all behind `#if os(Windows)` / `#if canImport(...)`; Mac code paths are the same calls as before):
+- `ProviderLocal/LocalProvider+Windows.swift`: Win32 provider. `FindFirstFileExW` (basic info, large fetch) for listing, `CopyFileExW` with progress and cancel, `MoveFileExW`, Recycle Bin through `SHFileOperationW`, every path in the `\\?\` long form. The two Darwin files are wrapped in `#if canImport(Darwin)`.
+- `RPC/Descriptor.swift`: read, write, close and interrupt of a descriptor for both systems; `RPCPeer` uses it. `UnixSocket` is a stub on Windows that refuses to connect or listen.
+- `Volumes/Secrets.swift`: `CredentialManagerSecretStore` (generic credential `dev.dualis.volume:<id>`, local machine persistence) through the header-only target `CWinCred`; `SystemSecretStore` names the right store per system. Compiles; **not exercised yet** (no network volume could be added).
+- `VFSCore`: `Reachability.tcp` on WinSock. `Volumes`: the network-change monitor is Apple-only for now, the retry timer still runs.
+- `Tools`, `ProviderWebDAV`: `Crypto` (swift-crypto) where CryptoKit is missing. `ProviderRclone`: FoundationNetworking, WinSock port finder, `rclone.exe` on `PATH`. Compiles; **not run** against rclone.
+- `dualisctl`: `serve --stdio`, `%APPDATA%\Dualis` as home, password prompt without echo on the console, UTF-8 console output.
+
+**Decisions taken in the spike (D47, D48, proposed):**
+- Transport: standard input and output of the child process. Nothing to secure, since only the parent holds the pipes. A named pipe is only needed if `dualisctl` should reach a running app.
+- Local path shape: the core keeps its single form. `C:\Users\x` is `/C:/Users/x`, `\\server\share\x` is `/\\server/share/x`, `/` lists the drives. The RPC methods accept native paths and answer in the core's form; the front end converts for display. A mapped volume therefore cannot be addressed by a one-letter name on Windows.
+
+**Open points found:**
+- `Entry` has no Windows attributes. `mode` only carries read-only; hidden and system files are not marked (`isHidden` is still "name starts with a dot"). Needs a field in `Entry` and in the wire format.
+- Listing `/\\server` (the shares of a server) is not implemented; `/\\server/share/...` is.
+- Recycle Bin: `SHFileOperationW` cannot take long paths (refused with "not supported" above 259 characters and for UNC) and deletes for good on drives without a bin. `IFileOperation` with `FOFX_RECYCLEONDELETE` is the proper call.
+- Plugins: the Mac check (owner is the user, not writable by others) is a question of ACLs on Windows. Until that exists `PluginRegistry` marks every plugin as a problem, so none is started.
+- A Windows build rewrites the tracked `core/Package.resolved` (Mac-only packages drop out). Restore it before committing: `git checkout core/Package.resolved`.
+- The unchanged manifest could not even resolve: git cannot create the symbolic links in swift-nio's test data without Developer Mode or `core.symlinks=false`. This returns with the SFTP provider.
+- Tests assume Unix paths and symbolic links in a few places.
+
+**Effort guesses (not measured, days of work):**
+| Piece | Guess | Note |
+|---|---|---|
+| Headless host, named `dualisd` | 0.5 | `serve --stdio` already is one |
+| `Entry` attributes (hidden, system, read-only) | 1 | touches the wire format and the Mac app's Attr column |
+| Recycle Bin through `IFileOperation`, share listing | 1–2 | COM from Swift, or a small C shim |
+| Plugin ACL check, plugin tests | 1–2 | |
+| Network-change monitor | 0.5 | `NotifyIpInterfaceChange` |
+| Named pipe for `dualisctl` ↔ running app | 1–2 | optional |
+| Tests portable (paths, links) | 1 | |
+| rclone | 0.5 | builds, needs a run |
+| Archives (libarchive) | 1–2 | library from vcpkg; shim uses `fcntl`/`unlink` |
+| FTP/FTPS (libcurl) | 1–2 | library from vcpkg |
+| WebDAV | 2–4 | URLSession exists, but certificate pinning uses Apple's Security framework; needs another TLS hook |
+| SFTP | 3–6, uncertain | Citadel sits on swift-nio, whose Windows support is incomplete; fallback libssh2 behind the same provider |
+| NFS | 2–3 | vendored libnfs has a Windows port; low priority |
+| SMB in userspace | 2–4 | not needed first: UNC paths work through the local provider |
+
+**Incident:** during the session `git.exe` and the compiler programs (`swift.exe`, `swiftc.exe`, `swift-frontend.exe`, `swift-build.exe`, `clang.exe`, `lld-link.exe`) vanished from their folders at 21:25; Avira Security is the active antivirus. The owner restored them. If it happens again, exclude the Git and Swift folders and `core/.build` from scanning.
+
+**Pending:** Mac check of the `core/` changes (`cd core && swift test`, `./apps/macos/scripts/make-app.sh`).
 
 ## Step 2 — after the spike
 1. Headless host executable in `core/` (shared, also useful on the Mac).

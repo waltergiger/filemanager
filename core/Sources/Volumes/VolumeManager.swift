@@ -1,6 +1,8 @@
 import DualisKit
 import Foundation
+#if canImport(Network)
 import Network
+#endif
 import VFSCore
 
 public actor VolumeManager {
@@ -24,7 +26,9 @@ public actor VolumeManager {
     private var slots: [String: Slot] = [:]
     private var order: [String] = []
     private var subscribers: [UUID: AsyncStream<[VolumeStatus]>.Continuation] = [:]
+    #if canImport(Network)
     private var monitor: NWPathMonitor?
+    #endif
 
     public init(storeURL: URL, secrets: any SecretStore, connectTimeout: Duration = .seconds(3),
                 backoff: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)], factory: @escaping Factory) {
@@ -47,6 +51,7 @@ public actor VolumeManager {
         }
         publish()
         for id in order { probe(id) }
+        #if canImport(Network)
         guard watchNetwork else { return }
         let monitor = NWPathMonitor()
         // Wi-Fi, VPN or cable changes are the moments an unreachable server is most likely to be back.
@@ -56,6 +61,7 @@ public actor VolumeManager {
         }
         monitor.start(queue: DispatchQueue(label: "dualis.reachability"))
         self.monitor = monitor
+        #endif
     }
 
     public func statuses() -> [VolumeStatus] {

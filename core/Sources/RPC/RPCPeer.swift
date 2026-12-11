@@ -73,7 +73,7 @@ public final class RPCPeer: @unchecked Sendable {
         data.withUnsafeBytes { raw in
             var offset = 0
             while offset < raw.count {
-                let n = write(output, raw.baseAddress! + offset, raw.count - offset)
+                let n = Descriptor.write(output, raw.baseAddress! + offset, raw.count - offset)
                 if n > 0 { offset += n } else if errno != EINTR && errno != EAGAIN { break }
             }
         }
@@ -85,7 +85,7 @@ public final class RPCPeer: @unchecked Sendable {
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 64 << 10)
         while true {
-            let n = read(input, &chunk, chunk.count)
+            let n = Descriptor.read(input, &chunk, chunk.count)
             if n < 0 && errno == EINTR { continue }
             if n <= 0 { break }
             buffer.append(chunk, count: n)
@@ -141,7 +141,7 @@ public final class RPCPeer: @unchecked Sendable {
     /// Ends the conversation: waiting callers fail, running requests are cancelled. On a pipe pair this closes
     /// our writing end, which the other process sees as end of input.
     public func close() {
-        Darwin.shutdown(input, SHUT_RDWR)
+        Descriptor.interrupt(input)
         if input != output { closeOutput() }
     }
 
@@ -150,7 +150,7 @@ public final class RPCPeer: @unchecked Sendable {
         defer { writeLock.unlock() }
         guard outputOpen else { return }
         outputOpen = false
-        if closeDescriptors { Darwin.close(output) }
+        if closeDescriptors { Descriptor.close(output) }
     }
 
     private func shutdown() {
@@ -163,7 +163,7 @@ public final class RPCPeer: @unchecked Sendable {
         waiting.forEach { $0.resume(throwing: RPCError.closed) }
         tasks.forEach { $0.cancel() }
         if output != input { closeOutput() } else { writeLock.withLock { outputOpen = false } }
-        if closeDescriptors { Darwin.close(input) }
+        if closeDescriptors { Descriptor.close(input) }
         callback?()
     }
 }

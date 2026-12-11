@@ -8,6 +8,20 @@ public struct LocalPlace: Sendable, Hashable {
 }
 
 public enum LocalVolumes {
+    #if os(Windows)
+    public static func places() -> [LocalPlace] {
+        let home = WinPath.vfs(fromNative: FileManager.default.homeDirectoryForCurrentUser.path)
+        var out = [LocalPlace(name: "Home", path: home, group: .favorite)]
+        for name in ["Desktop", "Documents", "Downloads"] where WinPath.attributes(home + "/" + name) != nil {
+            out.append(LocalPlace(name: name, path: home + "/" + name, group: .favorite))
+        }
+        for drive in WinPath.drives() {
+            let label = WinPath.volumeLabel(drive)
+            out.append(LocalPlace(name: label.isEmpty ? drive : "\(label) (\(drive))", path: "/" + drive, group: .volume))
+        }
+        return out
+    }
+    #else
     public static func places() -> [LocalPlace] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.path
@@ -22,4 +36,5 @@ public enum LocalVolumes {
         }
         return out
     }
+    #endif
 }

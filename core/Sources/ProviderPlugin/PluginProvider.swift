@@ -41,7 +41,9 @@ public actor PluginProvider: ConnectableProvider {
         await disconnect()
         if config.plugin.problem != nil { throw VFSError.permissionDenied }
         // Writing to a plugin that has died must come back as an error, not as a signal that ends this process.
+        #if !os(Windows)
         signal(SIGPIPE, SIG_IGN)
+        #endif
 
         let toPlugin = Pipe(), fromPlugin = Pipe()
         let process = Process()
@@ -49,15 +51,25 @@ public actor PluginProvider: ConnectableProvider {
         process.currentDirectoryURL = config.plugin.directory
         // The plugin gets a minimal environment: whatever tokens or keys the user's shell or the app carry stay here.
         let inherited = ProcessInfo.processInfo.environment
+        #if os(Windows)
+        let system = inherited["SystemRoot"] ?? "C:\\Windows"
+        process.environment = ["SystemRoot": system, "PATH": system + "\\System32", "USERPROFILE": NSHomeDirectory(), "TEMP": NSTemporaryDirectory(),
+                               "TMP": NSTemporaryDirectory(), "DUALIS_PLUGIN_PROTOCOL": String(Self.protocolVersion)]
+        #else
         process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
                                "LANG": inherited["LANG"] ?? "en_US.UTF-8", "DUALIS_PLUGIN_PROTOCOL": String(Self.protocolVersion)]
+        #endif
         process.standardInput = toPlugin
         process.standardOutput = fromPlugin
         process.standardError = Self.log(for: config.plugin)
         do { try process.run() } catch { throw VFSError.offline }
 
+        #if os(Windows)
+        let peer = RPCPeer(input: Descriptor.adopt(fromPlugin.fileHandleForReading._handle), output: Descriptor.adopt(toPlugin.fileHandleForWriting._handle))
+        #else
         let peer = RPCPeer(input: fromPlugin.fileHandleForReading.fileDescriptor, output: toPlugin.fileHandleForWriting.fileDescriptor,
                            closeDescriptors: false)
+        #endif
         peer.start()
         self.process = process
         self.peer = peer

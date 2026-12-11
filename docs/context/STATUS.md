@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-10_
+_Last updated: 2026-12-11_
 
 - **Version:** 0.9.0 (file `VERSION`; tag `v0.9.0`). The build number is the commit count.
 - **Phase:** M0–M5 implemented, except Finder exposure (D30); NFS added afterwards (D32). All roadmap milestones are done; what is left are the known gaps and the unchecked items below.
@@ -48,7 +48,7 @@ _Last updated: 2026-12-10_
 - **App icon:** own design (two panes and a copy arrow), drawn by `apps/macos/scripts/make-icon.swift`, packed by `apps/macos/scripts/make-icon.sh` into `design/icon/Dualis.icns`.
 - **Measured:** 100 000 local entries listed in 75 ms (debug build).
 - **Repo layout (D45):** `core/` (Swift package DualisCore: every module up to ServiceAPI, `dualisctl`, sample plugin, all tests), `apps/macos/` (AppKit front end, its own package depending on `../../core`, build scripts), `apps/windows/` (planned, see `docs/context/WINDOWS.md`). `docs/`, `design/`, `VERSION` are shared.
-- **Windows version:** planned, way A (Swift core + WinUI front end over JSON-RPC). Nothing built or compiled on Windows yet.
+- **Windows version:** feasibility spike done 2026-12-11, way A works: the core builds on Windows with the local provider, jobs, tools, volumes, RPC and `dualisctl` (network providers and archives left out for now); `dualisctl serve --stdio` is the transport for the front end. No UI yet. Result and open points: `docs/context/WINDOWS.md`. The Mac check of these `core/` changes is pending.
 - **Tests:** 121 passing without any server (the server-backed suites are skipped); the NFS suite (4 tests) passed against nfs-ganesha for v3 and v4; the other server-backed suites were not re-run since M3 (SFTP's 3 additionally need the sshd recipe). Every server-backed suite is skipped without its environment variables; ENVIRONMENT.md lists the variables and the throwaway containers. Archive, listing-parser and URL-parsing tests need nothing.
 - **Checked in the running app (M2):** live volume shows a green dot and lists over SFTP; unreachable volume shows pale without any dialog; stopping the server turns volume and pane pale; restarting it brings both back without user action; remote tab is restored after an app restart; ⌘K sheet renders.
 - **Checked in the running app (SMB):** pasted `smb://` URL fills the sheet including a non-default port; the bundled SMB library loads; "Test connection" against a Samba container without a password reports "Sign-in was rejected".

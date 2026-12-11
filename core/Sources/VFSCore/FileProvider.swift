@@ -1,6 +1,10 @@
 import DualisKit
 import Foundation
+#if canImport(Network)
 import Network
+#elseif os(Windows)
+import WinSDK
+#endif
 
 public enum VFSError: Error, Equatable, Sendable {
     case notFound
@@ -120,6 +124,7 @@ public enum Reachability {
         func first() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
     }
 
+    #if canImport(Network)
     /// True when a TCP connection to the port opens within the limit. Says nothing about who answers.
     public static func tcp(host: String, port: Int, within limit: Duration) async -> Bool {
         guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
@@ -144,6 +149,40 @@ public enum Reachability {
             queue.asyncAfter(deadline: .now() + .milliseconds(ms)) { finish(false) }
         }
     }
+    #elseif os(Windows)
+    private static let winsock: Bool = {
+        var data = WSADATA()
+        return WSAStartup(0x0202, &data) == 0
+    }()
+
+    /// True when a TCP connection to the port opens within the limit. Says nothing about who answers.
+    public static func tcp(host: String, port: Int, within limit: Duration) async -> Bool {
+        let ms = Int32(clamping: limit.components.seconds * 1000 + limit.components.attoseconds / 1_000_000_000_000_000)
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: connects(host, port, ms)) }
+        }
+    }
+
+    private static func connects(_ host: String, _ port: Int, _ ms: Int32) -> Bool {
+        guard winsock else { return false }
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var found: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, String(port), &hints, &found) == 0, let first = found else { return false }
+        defer { freeaddrinfo(found) }
+        let s = socket(first.pointee.ai_family, first.pointee.ai_socktype, first.pointee.ai_protocol)
+        guard s != INVALID_SOCKET else { return false }
+        defer { closesocket(s) }
+        // Non-blocking, so the wait below and not the system's own connect timeout decides how long this takes.
+        var on: u_long = 1
+        ioctlsocket(s, FIONBIO, &on)
+        if connect(s, first.pointee.ai_addr, Int32(first.pointee.ai_addrlen)) == 0 { return true }
+        guard WSAGetLastError() == WSAEWOULDBLOCK else { return false }
+        var poll = WSAPOLLFD(fd: s, events: Int16(POLLWRNORM), revents: 0)
+        return WSAPoll(&poll, 1, ms) == 1 && poll.revents & Int16(POLLWRNORM) != 0 && poll.revents & Int16(POLLERR | POLLHUP) == 0
+    }
+    #endif
 }
 
 public enum Deadline {

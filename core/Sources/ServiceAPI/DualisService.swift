@@ -2,14 +2,26 @@ import DualisKit
 import Foundation
 import Operations
 import ProviderLocal
+#if canImport(ProviderNFS)
 import ProviderNFS
+#endif
+#if canImport(ProviderSFTP)
 import ProviderSFTP
+#endif
+#if canImport(ProviderArchive)
 import ProviderArchive
+#endif
+#if canImport(ProviderFTP)
 import ProviderFTP
+#endif
 import ProviderPlugin
 import ProviderRclone
+#if canImport(ProviderSMB)
 import ProviderSMB
+#endif
+#if canImport(ProviderWebDAV)
 import ProviderWebDAV
+#endif
 import Tools
 import VFSCore
 import Volumes
@@ -93,30 +105,38 @@ public final class InProcessService: DualisService {
     private let archives = ArchiveMounts()
     private let plugins: PluginRegistry
 
-    public init(supportDir: URL, secrets: any SecretStore = KeychainSecretStore()) {
+    public init(supportDir: URL, secrets: any SecretStore = SystemSecretStore()) {
         let local = local
         let plugins = PluginRegistry(directory: supportDir.appendingPathComponent("Plugins"))
         self.plugins = plugins
         let volumes = VolumeManager(storeURL: supportDir.appendingPathComponent("volumes.json"), secrets: secrets) { record, secret in
+            #if canImport(ProviderSMB)
             if record.proto == .smb {
                 // The first path component is the share; without one the volume opens on the server's share list.
                 let share = record.path.split(separator: "/").first.map(String.init)
                 return SMBProvider(config: SMBConfig(host: record.host, port: record.port, user: record.user, password: secret ?? "",
                                                      initialShare: share, requireEncryption: record.requireEncryption ?? false))
             }
+            #endif
             switch record.proto {
+            #if canImport(ProviderWebDAV)
             case .webdav:
                 return WebDAVProvider(config: WebDAVConfig(secure: record.plainHTTP != true, host: record.host, port: record.port, user: record.user,
                                                            password: secret ?? "", probePath: record.path, pinnedCertificate: record.hostKeyFingerprint))
+            #endif
+            #if canImport(ProviderFTP)
             case .ftp, .ftps:
                 let security: FTPConfig.Security = record.proto == .ftp ? .none : record.port == 990 ? .implicitTLS : .explicitTLS
                 return FTPProvider(config: FTPConfig(host: record.host, port: record.port, user: record.user.isEmpty ? "anonymous" : record.user,
                                                      password: secret ?? "", security: security,
                                                      acceptUntrustedCertificate: record.acceptUntrustedCertificate ?? false, probePath: record.path))
+            #endif
+            #if canImport(ProviderNFS)
             case .nfs:
                 let ids = NFSConfig.ids(record.user)
                 return NFSProvider(config: NFSConfig(host: record.host, port: record.port, export: record.path, version: record.nfsVersion == 4 ? 4 : 3,
                                                      uid: ids.uid, gid: ids.gid))
+            #endif
             case .plugin:
                 // The host field names the plugin; an unknown or unsafe one gives no provider and the volume stays offline.
                 guard let plugin = plugins.find(record.host) else { return nil }
@@ -125,12 +145,16 @@ public final class InProcessService: DualisService {
                 return RcloneProvider(config: RcloneConfig(fs: record.host.contains(":") ? record.host : record.host + ":", probePath: record.path))
             default: break
             }
+            #if canImport(ProviderSFTP)
             guard record.proto == .sftp else { return nil }
             let auth: SFTPConfig.Auth = record.auth == .password
                 ? .password(secret ?? "")
                 : .keyFile(path: record.keyPath ?? "~/.ssh/id_ed25519", passphrase: secret)
             return SFTPProvider(config: SFTPConfig(host: record.host, port: record.port, user: record.user, auth: auth,
                                                    pinnedFingerprint: record.hostKeyFingerprint))
+            #else
+            return nil
+            #endif
         }
         self.volumes = volumes
         cache = ListingCache(directory: supportDir.appendingPathComponent("cache"))
@@ -279,6 +303,15 @@ public final class InProcessService: DualisService {
         LocalVolumes.places()
     }
 }
+
+#if !canImport(ProviderArchive)
+/// Archives are not built on this system: their volumes answer "not supported".
+struct ArchiveProvider: FileProvider {
+    init(archivePath: String) {}
+    func list(_ path: String) -> AsyncThrowingStream<[Entry], Error> { AsyncThrowingStream { $0.finish(throwing: VFSError.unsupported) } }
+    func stat(_ path: String) async throws -> Entry { throw VFSError.unsupported }
+}
+#endif
 
 /// Keeps one provider per open archive so its index and unpack cache are reused; a changed file gets a fresh one.
 actor ArchiveMounts {

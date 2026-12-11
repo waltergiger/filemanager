@@ -1,3 +1,4 @@
+#if canImport(Darwin)
 import Darwin
 import DualisKit
 import Foundation
@@ -138,3 +139,4 @@ enum BulkLister {
         return Entry(name: name, kind: kind, isLink: isLink, size: size, modified: modified, mode: mode)
     }
 }
+#endif
