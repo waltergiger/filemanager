@@ -335,3 +335,10 @@
 - A crash inside a provider takes the whole core down and with it every pane. Worth remembering for the design: providers are in-process on purpose (speed), so a fatal error in a dependency is fatal for the app.
 - Test key for the next step: `%LOCALAPPDATA%\Dualis-test\sftp_test_key` (private, stays on this PC) and `.pub`. Nothing was written on the server.
 - **Pending: Mac check** of `core/Package.swift` (Windows branch only).
+
+## 2026-12-12 — SFTP in the connect sheet; sign-in still open (Windows session)
+- The owner chose a read-only test. Sign-in was still refused; a cross-check with `ssh -i <test key> -o BatchMode=yes` gave "Permission denied (publickey,password,keyboard-interactive)", so the key is simply not in `authorized_keys` there.
+- So that the owner can sign in without handing over a password, the connect sheet learned SFTP: hint, Key file field, and `passwordAuth` when a password is given without a key file (the core defaults SFTP to key sign-in otherwise).
+- The sheet had grown too tall: its result line scrolled out of view and UI Automation no longer reported it. User and Password now share a row.
+- While a test has Dualis in front, keystrokes meant for other windows land in it. Seen as stray characters in the password field. Tests that need the window in front should be short, and nothing typed by chance may be submitted (the test pressed Esc).
+- No core change in this step.

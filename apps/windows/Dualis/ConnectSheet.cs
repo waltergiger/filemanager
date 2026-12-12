@@ -16,6 +16,7 @@ public sealed class ConnectSheet
     private readonly TextBox address = Field("AddressBox", "https://server.example/remote.php/dav");
     private readonly TextBox user = Field("UserBox", "");
     private readonly PasswordBox password = new();
+    private readonly TextBox keyFile = Field("KeyFileBox", "SFTP only: path of a private key file; empty = sign in with the password");
     private readonly TextBox name = Field("NameBox", "shown in the navigation; empty = the server's name");
     private readonly TextBlock hint = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock result = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -42,6 +43,18 @@ public sealed class ConnectSheet
         Children = { new TextBlock { Text = label, FontSize = 11, Foreground = Themed("Dim") }, field },
     };
 
+    /// Two fields side by side, so the sheet stays short enough to show its result line without scrolling.
+    private static Grid Pair(FrameworkElement left, FrameworkElement right)
+    {
+        var grid = new Grid { ColumnSpacing = 10 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(left);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(right);
+        return grid;
+    }
+
     public ConnectSheet(CoreClient core, XamlRoot root, ElementTheme theme)
     {
         this.core = core;
@@ -62,18 +75,18 @@ public sealed class ConnectSheet
             CloseButtonText = "Cancel",
             Content = new StackPanel
             {
-                Spacing = 10,
-                Width = 440,
+                Spacing = 8,
+                Width = 520,
                 Children =
                 {
-                    Labeled("Address", address), hint, Labeled("User", user), Labeled("Password", password), Labeled("Name", name),
+                    Labeled("Address", address), hint, Pair(Labeled("User", user), Labeled("Password", password)), Labeled("Key file", keyFile), Labeled("Name", name),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0), Children = { connect, test, addAnyway } },
                     result,
                 },
             },
         };
         // Enter in a field connects, as the default button of a sheet would.
-        foreach (UIElement field in new UIElement[] { address, user, password, name })
+        foreach (UIElement field in new UIElement[] { address, user, password, keyFile, name })
         {
             field.KeyDown += (_, e) =>
             {
@@ -100,10 +113,13 @@ public sealed class ConnectSheet
         switch (uri?.Scheme.ToLowerInvariant())
         {
             case null:
-                hint.Text = "https://server/path for WebDAV. Paste the address your server gives you.";
+                hint.Text = "https://server/path for WebDAV, sftp://server/path for SFTP. Paste the address your server gives you.";
                 break;
             case "https" or "webdav" or "davs":
                 hint.Text = "WebDAV over HTTPS. The server's certificate must be one Windows trusts.";
+                break;
+            case "sftp" or "ssh" or "scp":
+                hint.Text = "SFTP over SSH. Sign in with the password, or name a key file (the password is then the key's passphrase).";
                 break;
             case "http" or "dav":
                 hint.Text = "WebDAV over plain HTTP: the password and all files travel unencrypted. Only for a network you trust.";
@@ -137,7 +153,9 @@ public sealed class ConnectSheet
         }
         var secret = password.Password.Length > 0 ? password.Password : null;
         var label = name.Text.Trim();
-        object Request() => new { url, secret, name = label.Length > 0 ? label : null };
+        // For SFTP the core signs in with a key file unless told that the secret is a password.
+        var key = keyFile.Text.Trim().Trim('"');
+        object Request() => new { url, secret, name = label.Length > 0 ? label : null, keyPath = key.Length > 0 ? key : null, passwordAuth = key.Length == 0 && secret is not null ? true : (bool?)null };
 
         // The buttons stay enabled while a try runs (`busy` ignores a second press): disabling the one that has the
         // keyboard would move the focus to Cancel, and the next Enter would close the sheet.
