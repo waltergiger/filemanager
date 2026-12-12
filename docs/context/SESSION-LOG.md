@@ -406,3 +406,9 @@
 - Archive shim on Windows: wide paths (`archive_read_open_filename_w`, `_wopen` with `_O_EXCL`), accepts the core's `/C:/…` form. Found by the zip test: a name with `ü` came out as U+0081, because zips written by Windows tools store names in the OEM code page without the UTF-8 mark; the shim now sets `hdrcharset` for zip to `CP<GetOEMCP()>`.
 - Windows' own `tar.exe` writes zips (`-a`) but has no `-s`; the hostile-names test is skipped there.
 - App: `PaneView` enters an archive as volume `archive:<core path of the file>`; the window names it by the file.
+
+## 2026-12-12 — Windows: package rebuilt, end of the unattended run (Windows session)
+- `make-dist.ps1` built `build\Dualis-0.9.0-win-x64` and its zip (142 MB) with the release core, `dualisctl`, the Swift runtime and the vcpkg DLLs. The packaged `dualisd.exe` was started with a search path of only `C:\Windows\System32`: it answers, lists the drives and knows FTP.
+- `make-dist.ps1` must not be run with PowerShell's own stream redirection (`*>`): with `$ErrorActionPreference = "Stop"` a compiler warning on standard error then ends the script. Redirect from outside instead.
+- **Open window checks** (the screen was locked from the third step on): opening a file on a server from the pane (fetch, opened program, refusal of a `.bat`), the saved servers in the connect sheet, entering and leaving an archive, `\\server` in the path field. **Open for the owner:** the Mac check of every `core/` change since a980988 (expected: `swift build && swift test` green, 125 tests or more; `make-app.sh` builds), an FTP/FTPS server or the permission to install `pyftpdlib` for a live FTP test, D50.
+- Not done from the list: Recycle Bin through `IFileOperation`, rename in the row, a password field for a volume that needs sign-in again, NFS and SMB on Windows (to be asked).
