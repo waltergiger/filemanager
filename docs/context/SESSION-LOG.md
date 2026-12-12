@@ -363,3 +363,10 @@
 - Sorting: `PaneView.Compare` (folders first, chosen column, name as tie-break), `SortBy` re-sorts the rows in place; `SavedPane` gained `Sort` and `SortDescending`.
 - `inspect-window.ps1 -Click <text>` clicks a text with the real pointer under the same guard as dragging.
 - No core change in this step. Mac check of `core/Package.swift` still pending.
+
+## 2026-12-12 — Windows app: window and layout batch (Windows session)
+- The owner asked why features came one at a time and approved working through the remaining list without check-ins, and the vcpkg download for FTP and archives. Order agreed: small usability gaps, files on servers, core gaps on Windows, FTP and archives.
+- `Grip` (a Grid subclass, so it may set the resize cursor) reports drag distances; `MainWindow` turns them into column widths. `ColumnLayout` gives each pane its own column widths, read by its rows through `x:Bind Layout.…`.
+- `SavedWindow` in the session file. Bug found by the test: `AppWindow.Changed` fired during start and saved defaults over the session before it had been read; `restoring` now starts as true.
+- Icon: `Assets/Dualis.ico` built with Pillow from the 1024 px PNG; the SDK already includes `Assets/*` as content, so the project file only updates the item.
+- Coordinates seen from a script that is not DPI-aware are scaled (1.5 here); comparisons must use the same view for both sides.

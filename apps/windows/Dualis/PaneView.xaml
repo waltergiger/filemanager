@@ -29,7 +29,7 @@
             <TextBlock x:Name="PathText" Opacity="0" IsHitTestVisible="False" Width="1" Height="1" HorizontalAlignment="Left" />
         </Grid>
 
-        <Grid Grid.Row="2" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,1" Padding="10,4">
+        <Grid x:Name="TitleRow" Grid.Row="2" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,1" Padding="10,4" ContextRequested="TitleRow_ContextRequested">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="ExtHeader" Width="56" />
@@ -68,9 +68,9 @@
                     <Grid Height="{x:Bind local:AppSettings.RowHeight}" Opacity="{x:Bind RowOpacity, Mode=OneWay}" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="{x:Bind local:AppSettings.ExtWidth}" />
-                            <ColumnDefinition Width="{x:Bind local:AppSettings.SizeWidth}" />
-                            <ColumnDefinition Width="{x:Bind local:AppSettings.ModifiedWidth}" />
+                            <ColumnDefinition Width="{x:Bind Layout.ExtWidth}" />
+                            <ColumnDefinition Width="{x:Bind Layout.SizeWidth}" />
+                            <ColumnDefinition Width="{x:Bind Layout.ModifiedWidth}" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind NameBrush, Mode=OneWay}" FontWeight="{x:Bind NameWeight}" TextTrimming="CharacterEllipsis" />

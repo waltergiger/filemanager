@@ -58,6 +58,8 @@ public sealed partial class MainWindow : Window
             };
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
+            nav.Rename += volume => _ = Sheet(() => RenameVolume(volume));
+            pane.TerminalRequested += OpenTerminal;
             nav.TreeChanged += SaveSession;
             nav.Dropped += (target, data, move) => _ = Drop(target, data, move, pane);
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
@@ -74,6 +76,84 @@ public sealed partial class MainWindow : Window
             SizeToScreen();
             _ = Start();
         };
+        var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Dualis.ico");
+        AppWindow.SetIcon(icon);
+        WireDividers();
+        // Size and position are remembered; written a moment after the last change, not on every pixel of a drag.
+        placementTimer = DispatcherQueue.CreateTimer();
+        placementTimer.Interval = TimeSpan.FromMilliseconds(600);
+        placementTimer.IsRepeating = false;
+        placementTimer.Tick += (_, _) => SaveSession();
+        AppWindow.Changed += (_, e) =>
+        {
+            if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange) placementTimer.Start();
+        };
+    }
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer placementTimer;
+    private SavedWindow? lastNormal;
+
+    // MARK: Dividers
+
+    private const double NavDefault = 190, NavMin = 120, NavMax = 460;
+    private double split = 0.5;
+
+    private void SetSplit(double share)
+    {
+        split = Math.Clamp(share, 0.2, 0.8);
+        LeftPaneColumn.Width = new GridLength(split, GridUnitType.Star);
+        RightPaneColumn.Width = new GridLength(1 - split, GridUnitType.Star);
+    }
+
+    private static void SetNav(ColumnDefinition column, double width) =>
+        column.Width = new GridLength(Math.Clamp(width, NavMin, NavMax), GridUnitType.Pixel);
+
+    /// Navigations between 120 and 460 units wide, the panes between 20 and 80 percent; a double click resets.
+    private void WireDividers()
+    {
+        double start = 0, panes = 0;
+        LeftGrip.DragStarted += () => start = LeftNavColumn.ActualWidth;
+        LeftGrip.Dragged += dx => SetNav(LeftNavColumn, start + dx);
+        LeftGrip.ResetRequested += () => { SetNav(LeftNavColumn, NavDefault); SaveSession(); };
+        RightGrip.DragStarted += () => start = RightNavColumn.ActualWidth;
+        RightGrip.Dragged += dx => SetNav(RightNavColumn, start - dx);
+        RightGrip.ResetRequested += () => { SetNav(RightNavColumn, NavDefault); SaveSession(); };
+        MiddleGrip.DragStarted += () => { start = LeftPaneColumn.ActualWidth; panes = LeftPaneColumn.ActualWidth + RightPaneColumn.ActualWidth; };
+        MiddleGrip.Dragged += dx => { if (panes > 0) SetSplit((start + dx) / panes); };
+        MiddleGrip.ResetRequested += () => { SetSplit(0.5); SaveSession(); };
+        foreach (var grip in new[] { LeftGrip, MiddleGrip, RightGrip }) grip.DragEnded += SaveSession;
+    }
+
+    /// Puts the window where it was, if that place is still on a screen, and the dividers where they were.
+    private void RestoreWindow(SavedWindow? saved)
+    {
+        if (saved is null) return;
+        SetNav(LeftNavColumn, saved.NavLeft);
+        SetNav(RightNavColumn, saved.NavRight);
+        SetSplit(saved.Split);
+        var rect = new Windows.Graphics.RectInt32(saved.X, saved.Y, saved.Width, saved.Height);
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromRect(rect, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        // A screen that is gone (a second monitor unplugged) must not leave the window out of reach.
+        var visible = rect.X < area.X + area.Width - 100 && rect.X + rect.Width > area.X + 100 && rect.Y >= area.Y - 10 && rect.Y < area.Y + area.Height - 100;
+        if (visible && saved.Width >= 600 && saved.Height >= 400) AppWindow.MoveAndResize(rect);
+        lastNormal = saved;
+        if (saved.Maximized && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.Maximize();
+    }
+
+    private SavedWindow CurrentWindow()
+    {
+        var presenter = AppWindow.Presenter as Microsoft.UI.Windowing.OverlappedPresenter;
+        var state = presenter?.State ?? Microsoft.UI.Windowing.OverlappedPresenterState.Restored;
+        var normal = state == Microsoft.UI.Windowing.OverlappedPresenterState.Restored;
+        // While maximized or minimized the remembered rectangle stays the last normal one, so "restore" has a size to go back to.
+        var x = normal ? AppWindow.Position.X : lastNormal?.X ?? AppWindow.Position.X;
+        var y = normal ? AppWindow.Position.Y : lastNormal?.Y ?? AppWindow.Position.Y;
+        var w = normal ? AppWindow.Size.Width : lastNormal?.Width ?? AppWindow.Size.Width;
+        var h = normal ? AppWindow.Size.Height : lastNormal?.Height ?? AppWindow.Size.Height;
+        var now = new SavedWindow(x, y, w, h, state == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized,
+                                  LeftNavColumn.Width.Value, RightNavColumn.Width.Value, split);
+        if (normal) lastNormal = now;
+        return now;
     }
 
     /// The first size: wide enough for two panes with their navigations, measured in the units the layout uses
@@ -137,6 +217,9 @@ public sealed partial class MainWindow : Window
         hotkey.Pressed += Summon;
         ApplyHotkey();
         var session = await Session.Load();
+        RestoreWindow(session?.Window);
+        LeftPane.HideColumns(session?.Left?.HiddenColumns);
+        RightPane.HideColumns(session?.Right?.HiddenColumns);
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var forced = Environment.GetEnvironmentVariable("DUALIS_START");
         if (session?.ActiveRight == true && forced is null) Activate(RightPane);
@@ -159,15 +242,16 @@ public sealed partial class MainWindow : Window
     private static SavedPane Saved(PaneView pane)
     {
         var kept = pane.Tabs.Select((tab, i) => (tab, i)).Where(x => x.tab.Pinned || x.i == pane.CurrentTab).ToList();
-        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab), pane.SortKey, pane.SortDescending);
+        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab), pane.SortKey, pane.SortDescending, [.. pane.HiddenColumns]);
     }
 
-    private bool restoring;
+    // True until the saved session has been applied: nothing may be written over it before it was read.
+    private bool restoring = true;
 
     private void SaveSession()
     {
         if (restoring) return;
-        Session.Save(new Session(Saved(LeftPane), Saved(RightPane), active == RightPane, LeftNav.TreeState, RightNav.TreeState));
+        Session.Save(new Session(Saved(LeftPane), Saved(RightPane), active == RightPane, LeftNav.TreeState, RightNav.TreeState, CurrentWindow()));
     }
 
     private static bool Held(VirtualKey key) =>
@@ -558,6 +642,115 @@ public sealed partial class MainWindow : Window
     private void ToolRename_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme));
     private void ToolCompare_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.Compare(core!, active, Other, Root.XamlRoot, Root.ActualTheme));
     private void ToolChecksums_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => Tools.Checksums(core!, active, Root.XamlRoot, Root.ActualTheme));
+
+    private async Task RenameVolume(VolumeInfo volume)
+    {
+        var box = new TextBox { Text = volume.Name, PlaceholderText = "empty = the server's own name" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "VolumeNameBox");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.ActualTheme,
+            Title = "Rename volume",
+            Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = volume.Url, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Brush("Dim") }, box } },
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || core is null) return;
+        // Only the label changes; the connection stays as it is.
+        try { await core.CallAsync("volumes.rename", new { volume = volume.Id, name = box.Text.Trim() }); }
+        catch (RpcException error) { active.ShowMessage(error.Message); }
+    }
+
+    /// F9: a terminal in the pane's folder; on an SFTP volume an SSH session to its server.
+    private void OpenTerminal(PaneView pane)
+    {
+        string? folder = null;
+        var arguments = new List<string>();
+        if (pane.IsLocal)
+        {
+            if (pane.Path == CorePath.Root) { pane.ShowMessage("Open a folder first"); return; }
+            folder = CorePath.Display(pane.Path);
+        }
+        else
+        {
+            var volume = volumes.FirstOrDefault(v => v.Id == pane.Volume);
+            if (volume?.Protocol != "sftp" || !Uri.TryCreate(volume.Url, UriKind.Absolute, out var url))
+            {
+                pane.ShowMessage("A terminal is only available on this PC and on SFTP volumes");
+                return;
+            }
+            arguments.Add("ssh");
+            arguments.Add(url.UserInfo.Length > 0 ? url.UserInfo + "@" + url.Host : url.Host);
+            if (!url.IsDefaultPort && url.Port > 0) { arguments.Add("-p"); arguments.Add(url.Port.ToString()); }
+        }
+        var queue = DispatcherQueue;
+        _ = Task.Run(() =>
+        {
+            // Windows Terminal when it is installed, else the classic console; each argument is passed on its own.
+            foreach (var program in new[] { "wt.exe", arguments.Count > 0 ? "ssh.exe" : "powershell.exe" })
+            {
+                try
+                {
+                    var start = new System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = program != "wt.exe" && arguments.Count == 0 };
+                    if (program == "wt.exe")
+                    {
+                        if (folder is not null) { start.ArgumentList.Add("-d"); start.ArgumentList.Add(folder); }
+                        foreach (var a in arguments) start.ArgumentList.Add(a);
+                    }
+                    else
+                    {
+                        foreach (var a in arguments.Skip(1)) start.ArgumentList.Add(a);
+                        start.UseShellExecute = true;
+                    }
+                    if (folder is not null) start.WorkingDirectory = folder;
+                    System.Diagnostics.Process.Start(start)?.Dispose();
+                    return;
+                }
+                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    if (program != "wt.exe") queue.TryEnqueue(() => pane.ShowMessage("No terminal could be started: " + error.Message));
+                }
+            }
+        });
+    }
+
+    private void ToolTerminal_Click(object sender, RoutedEventArgs e) => OpenTerminal(active);
+    private void ToolAbout_Click(object sender, RoutedEventArgs e) => _ = Sheet(ShowAbout);
+
+    private async Task ShowAbout()
+    {
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        var stamp = System.IO.Path.Combine(AppContext.BaseDirectory, "VERSION.txt");
+        // A packaged copy carries the build and commit in VERSION.txt; a development build only knows its version.
+        var built = await Task.Run(() => System.IO.File.Exists(stamp) ? System.IO.File.ReadAllText(stamp).Trim() : null);
+        var lines = new List<string> { "Version " + (built ?? $"{version?.Major}.{version?.Minor}.{version?.Build} (development build)") };
+        if (core is not null)
+        {
+            try
+            {
+                var info = await core.CallAsync("core.info");
+                lines.Add($"Core: protocol {info.GetProperty("protocol").GetDouble():0}, process {info.GetProperty("pid").GetDouble():0}");
+                lines.Add(core.CorePath);
+            }
+            catch (RpcException)
+            {
+                lines.Add("The core does not answer.");
+            }
+        }
+        var text = new TextBlock { Text = string.Join(Environment.NewLine, lines), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 12 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "ToolAbout");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.ActualTheme,
+            Title = "Dualis",
+            Content = new StackPanel { Spacing = 10, Width = 460, Children = { new TextBlock { Text = "A dual-pane file manager with permanent volumes.", TextWrapping = TextWrapping.Wrap }, text } },
+            CloseButtonText = "Close",
+        };
+        await dialog.ShowAsync();
+    }
 
     private void ConnectButton_Click(object sender, RoutedEventArgs e) => _ = Connect();
 

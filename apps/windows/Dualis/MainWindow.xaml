@@ -24,6 +24,9 @@
                             <MenuFlyoutItem Text="Synchronize Folders…  Ctrl+Y" Click="ToolSync_Click" />
                             <MenuFlyoutItem Text="Compare by Content   Ctrl+D" Click="ToolCompare_Click" />
                             <MenuFlyoutItem Text="Checksums…               Ctrl+Shift+K" Click="ToolChecksums_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Terminal Here              F9" Click="ToolTerminal_Click" />
+                            <MenuFlyoutItem Text="About Dualis" Click="ToolAbout_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
@@ -35,22 +38,27 @@
         </Grid>
 
         <!-- Two blocks, as on the Mac: navigation + pane on the left, pane + navigation on the right. -->
-        <Grid Grid.Row="1">
+        <Grid x:Name="Blocks" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="190" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="LeftNavColumn" Width="190" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition x:Name="LeftPaneColumn" Width="*" />
                 <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="190" />
+                <ColumnDefinition x:Name="RightPaneColumn" Width="*" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition x:Name="RightNavColumn" Width="190" />
             </Grid.ColumnDefinitions>
             <local:NavigationView x:Name="LeftNav" Grid.Column="0" />
-            <Border Grid.Column="1" Background="{ThemeResource Line}" />
+            <!-- The three dividers can be dragged; a double click puts one back. -->
+            <local:Grip x:Name="LeftGrip" Grid.Column="1" Background="{ThemeResource Bg1}">
+                <Border Width="1" HorizontalAlignment="Right" Background="{ThemeResource Line}" />
+            </local:Grip>
             <local:PaneView x:Name="LeftPane" Grid.Column="2" />
-            <Border Grid.Column="3" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
+            <local:Grip x:Name="MiddleGrip" Grid.Column="3" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,1,0" />
             <local:PaneView x:Name="RightPane" Grid.Column="4" />
-            <Border Grid.Column="5" Background="{ThemeResource Line}" />
+            <local:Grip x:Name="RightGrip" Grid.Column="5" Background="{ThemeResource Bg1}">
+                <Border Width="1" HorizontalAlignment="Left" Background="{ThemeResource Line}" />
+            </local:Grip>
             <local:NavigationView x:Name="RightNav" Grid.Column="6" />
         </Grid>
 

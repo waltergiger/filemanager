@@ -45,6 +45,7 @@ public sealed partial class NavigationView : UserControl
     public event Action<string, string>? Open;
     public event Action<VolumeInfo>? Retry;
     public event Action<VolumeInfo>? Remove;
+    public event Action<VolumeInfo>? Rename;
     /// Raised when something is dropped on a place, a folder of the tree or an online volume.
     public event Action<DropTarget, Windows.ApplicationModel.DataTransfer.DataPackageView, bool>? Dropped;
     /// Raised when a branch or section is opened or closed, so the window can remember it.
@@ -207,7 +208,10 @@ public sealed partial class NavigationView : UserControl
                 retry.Click += (_, _) => Retry?.Invoke(volume);
                 var remove = new MenuFlyoutItem { Text = "Remove Volume…" };
                 remove.Click += (_, _) => Remove?.Invoke(volume);
+                var rename = new MenuFlyoutItem { Text = "Rename Volume…" };
+                rename.Click += (_, _) => Rename?.Invoke(volume);
                 menu.Items.Add(retry);
+                menu.Items.Add(rename);
                 menu.Items.Add(remove);
                 row.ContextFlyout = menu;
                 Rows.Children.Add(row);

@@ -18,6 +18,8 @@ public sealed class FileRow : INotifyPropertyChanged
     public bool IsParent { get; init; }
     public long Size { get; init; }
     public double Modified { get; init; }
+    /// The column widths of the pane this row is shown in; set before the row is handed to the list.
+    public ColumnLayout Layout { get; set; } = new();
     /// Hidden by the file system's mark or by a leading dot, as the core decides it.
     public bool IsHidden { get; init; }
     public bool IsSystem { get; init; }

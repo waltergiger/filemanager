@@ -53,6 +53,8 @@ public sealed partial class PaneView : UserControl
     public event Action<PaneView>? FoldersChanged;
     /// Raised when something is dropped on this pane: on a folder row, or on the pane itself (its folder).
     public event Action<PaneView, DropTarget, Windows.ApplicationModel.DataTransfer.DataPackageView, bool>? Dropped;
+    /// Raised by F9: a terminal in this folder. The window knows how to reach a volume's server.
+    public event Action<PaneView>? TerminalRequested;
     /// Raised by Ctrl+H; hidden items are a setting of the whole app, so the window switches it.
     public event Action? HiddenToggled;
     /// Raised by Ctrl+V and the Paste command; the window runs it, since it ends in the same sheet as F5 and F6.
@@ -89,9 +91,7 @@ public sealed partial class PaneView : UserControl
         ShowTabs();
         ShowTitles();
         ShowCrumbs();
-        ExtHeader.Width = AppSettings.ExtWidth;
-        SizeHeader.Width = AppSettings.SizeWidth;
-        ModifiedHeader.Width = AppSettings.ModifiedWidth;
+        ApplyColumns();
         var cursor = FileList.SelectedIndex;
         FileList.ItemsSource = null;
         FileList.ItemsSource = rows;
@@ -130,6 +130,7 @@ public sealed partial class PaneView : UserControl
         leftOut = hiddenLeftOut;
         Path = target;
         rows = listed;
+        foreach (var row in rows) row.Layout = columns;
         ShowCut();
         tabs[current].Path = target;
         tabs[current].Volume = on;
@@ -174,6 +175,51 @@ public sealed partial class PaneView : UserControl
     }
 
     private int leftOut;
+
+    // MARK: Columns
+
+    private readonly ColumnLayout columns = new();
+
+    public IReadOnlyCollection<string> HiddenColumns => columns.Hidden;
+
+    public void HideColumns(IEnumerable<string>? hidden)
+    {
+        columns.Hidden.Clear();
+        foreach (var column in hidden ?? []) if (column is "ext" or "size" or "modified") columns.Hidden.Add(column);
+        ApplyColumns();
+    }
+
+    private void ApplyColumns()
+    {
+        ExtHeader.Width = columns.ExtWidth;
+        SizeHeader.Width = columns.SizeWidth;
+        ModifiedHeader.Width = columns.ModifiedWidth;
+        // A title in a column of no width would still draw over its neighbours.
+        ExtTitle.Visibility = columns.Hidden.Contains("ext") ? Visibility.Collapsed : Visibility.Visible;
+        SizeTitle.Visibility = columns.Hidden.Contains("size") ? Visibility.Collapsed : Visibility.Visible;
+        ModifiedTitle.Visibility = columns.Hidden.Contains("modified") ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var row in rows) row.Layout = columns;
+    }
+
+    /// Right-click on the column titles: Ext, Size and Modified can be hidden for this pane; Name always stays.
+    private void TitleRow_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var (key, text) in new[] { ("ext", "Ext"), ("size", "Size"), ("modified", "Modified") })
+        {
+            var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = !columns.Hidden.Contains(key) };
+            item.Click += (_, _) =>
+            {
+                if (!columns.Hidden.Remove(key)) columns.Hidden.Add(key);
+                Restyle();
+                Navigated?.Invoke(this);
+            };
+            menu.Items.Add(item);
+        }
+        if (e.TryGetPosition(TitleRow, out var point)) menu.ShowAt(TitleRow, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        else menu.ShowAt(TitleRow);
+        e.Handled = true;
+    }
 
     // MARK: Sorting
 
@@ -576,6 +622,9 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.F7:
                 _ = NewFolder();
+                break;
+            case VirtualKey.F9:
+                TerminalRequested?.Invoke(this);
                 break;
             case VirtualKey.F2:
             case VirtualKey.F6 when Down(VirtualKey.Shift):
