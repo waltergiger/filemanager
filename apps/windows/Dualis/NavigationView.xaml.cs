@@ -42,7 +42,7 @@ public sealed partial class NavigationView : UserControl
     private readonly Dictionary<string, List<string>?> children = [];
     private readonly Dictionary<string, int> hiddenCount = [];
 
-    public event Action<string, string>? Open;
+    public event Action<string, string, OpenIn>? Open;
     public event Action<VolumeInfo>? Retry;
     public event Action<VolumeInfo>? Remove;
     public event Action<VolumeInfo>? Rename;
@@ -147,6 +147,7 @@ public sealed partial class NavigationView : UserControl
     private void Rebuild()
     {
         Rows.Children.Clear();
+        items.Clear();
         // The deepest visible row that contains the pane's folder is marked: the subfolder, not its drive.
         var visible = new List<(string Volume, string Path)>();
         void Collect(string volume, string path)
@@ -173,7 +174,7 @@ public sealed partial class NavigationView : UserControl
             foreach (var name in names)
             {
                 var child = CorePath.Child(path, name);
-                Rows.Children.Add(Row(name, null, IsHere(volume, child), "folder", () => Open?.Invoke(volume, child),
+                Rows.Children.Add(Row(name, null, IsHere(volume, child), "folder", () => Open?.Invoke(volume, child, OpenIn.Own),
                                       volume == "local" ? CorePath.Display(child) : child, depth + 1, (volume, child)));
                 Branch(volume, child, depth + 1);
             }
@@ -184,7 +185,7 @@ public sealed partial class NavigationView : UserControl
         {
             foreach (var place in places.Where(p => !p.IsDrive))
             {
-                Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path), CorePath.Display(place.Path), 0, ("local", place.Path)));
+                Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
                 Branch("local", place.Path, 0);
             }
         }
@@ -192,7 +193,7 @@ public sealed partial class NavigationView : UserControl
         {
             foreach (var place in places.Where(p => p.IsDrive))
             {
-                Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path), CorePath.Display(place.Path), 0, ("local", place.Path)));
+                Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
                 Branch("local", place.Path, 0);
             }
         }
@@ -200,25 +201,26 @@ public sealed partial class NavigationView : UserControl
         {
             foreach (var volume in volumes)
             {
-                var row = Row(volume.Name, volume.Protocol, volume.IsOnline && IsHere(volume.Id, "/"), volume.State,
-                              () => { if (volume.IsOnline) Open?.Invoke(volume.Id, "/"); else Retry?.Invoke(volume); },
-                              volume.Url + (volume.Detail is null ? "" : "\n" + volume.Detail), 0, volume.IsOnline ? (volume.Id, "/") : null);
-                var menu = new MenuFlyout();
-                var retry = new MenuFlyoutItem { Text = "Reconnect Now", IsEnabled = !volume.IsOnline };
-                retry.Click += (_, _) => Retry?.Invoke(volume);
-                var remove = new MenuFlyoutItem { Text = "Remove Volume…" };
-                remove.Click += (_, _) => Remove?.Invoke(volume);
-                var rename = new MenuFlyoutItem { Text = "Rename Volume…" };
-                rename.Click += (_, _) => Rename?.Invoke(volume);
-                menu.Items.Add(retry);
-                menu.Items.Add(rename);
-                menu.Items.Add(remove);
-                row.ContextFlyout = menu;
-                Rows.Children.Add(row);
+                Rows.Children.Add(Row(volume.Name, volume.Protocol, volume.IsOnline && IsHere(volume.Id, "/"), volume.State,
+                              () => { if (volume.IsOnline) Open?.Invoke(volume.Id, "/", OpenIn.Own); else Retry?.Invoke(volume); },
+                              volume.Url + (volume.Detail is null ? "" : "\n" + volume.Detail), 0, volume.IsOnline ? (volume.Id, "/") : null,
+                              menu =>
+                              {
+                                  var retry = new MenuFlyoutItem { Text = "Reconnect Now", IsEnabled = !volume.IsOnline };
+                                  retry.Click += (_, _) => Retry?.Invoke(volume);
+                                  var rename = new MenuFlyoutItem { Text = "Rename Volume…" };
+                                  rename.Click += (_, _) => Rename?.Invoke(volume);
+                                  var remove = new MenuFlyoutItem { Text = "Remove Volume…" };
+                                  remove.Click += (_, _) => Remove?.Invoke(volume);
+                                  menu.Items.Add(retry);
+                                  menu.Items.Add(rename);
+                                  menu.Items.Add(remove);
+                              }, "volume:" + volume.Id));
                 if (volume.IsOnline) Branch(volume.Id, "/", 0);
             }
             if (volumes.Count == 0) Rows.Children.Add(Note("No servers yet", 0));
         }
+        PlaceCursor();
     }
 
     private TextBlock Note(string text, int depth) => new()
@@ -301,7 +303,8 @@ public sealed partial class NavigationView : UserControl
 
     /// `state` is a volume state (online, offline, needsAuth, connecting, unknown) or "folder" for a tree row. An
     /// unreachable volume is only drawn pale and italic; it never raises a dialog. `branch` makes the row expandable.
-    private Grid Row(string name, string? tag, bool current, string state, Action open, string tip, int depth, (string Volume, string Path)? branch)
+    private Grid Row(string name, string? tag, bool current, string state, Action open, string tip, int depth, (string Volume, string Path)? branch,
+                     Action<MenuFlyout>? more = null, string? id = null)
     {
         var pale = state is "offline" or "unknown" or "connecting";
         var label = new TextBlock
@@ -355,7 +358,15 @@ public sealed partial class NavigationView : UserControl
         AutomationProperties.SetName(row, name);
         AutomationProperties.SetAutomationId(row, "Nav" + (current ? "Current" : "") + (state is "online" or "folder" ? "" : "-" + state) + (depth > 0 ? "+" + depth : ""));
         ToolTipService.SetToolTip(row, tip);
-        row.Click += (_, _) => open();
+        var item = new Item(id ?? (branch is { } at ? Key(at.Volume, at.Path) : name), branch?.Volume, branch?.Path, name, depth, row, current, open);
+        items.Add(item);
+        row.Click += (_, _) =>
+        {
+            cursorId = item.Id;
+            cursor = items.IndexOf(item);
+            open();
+        };
+        row.ContextFlyout = RowMenu(branch?.Volume, branch?.Path, more);
         if (branch is { } place) MakeDropTarget(row, place.Volume, place.Path);
         // Folders of the tree can be dragged like rows of a pane; places and volumes themselves stay where they are.
         if (state == "folder" && branch is { } folder)

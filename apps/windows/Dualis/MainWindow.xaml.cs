@@ -51,11 +51,14 @@ public sealed partial class MainWindow : Window
             };
             pane.VolumeName = id => volumes.FirstOrDefault(v => v.Id == id)?.Name;
             var nav = Nav(pane);
-            nav.Open += (volume, path) =>
+            nav.Open += (volume, path, where) =>
             {
-                Activate(pane);
-                _ = pane.Navigate(path, null, volume: volume);
+                var target = where == OpenIn.Other ? (pane == LeftPane ? RightPane : LeftPane) : pane;
+                Activate(target);
+                if (where == OpenIn.NewTab) target.NewTab();
+                _ = target.Navigate(path, null, volume: volume);
             };
+            nav.Leave += () => { Activate(pane); pane.FocusCursor(); };
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
             nav.Rename += volume => _ = Sheet(() => RenameVolume(volume));
@@ -269,6 +272,9 @@ public sealed partial class MainWindow : Window
                 VirtualKey.K when Held(VirtualKey.Control) => () => _ = Connect(),
                 (VirtualKey)188 when Held(VirtualKey.Control) => () => _ = Sheet(ShowSettings),
                 VirtualKey.F7 when Held(VirtualKey.Menu) => FindFiles,
+                // As in Total Commander, where these open the drive lists of the two sides.
+                VirtualKey.F1 when Held(VirtualKey.Menu) => () => { Activate(LeftPane); LeftNav.FocusCursor(); },
+                VirtualKey.F2 when Held(VirtualKey.Menu) => () => { Activate(RightPane); RightNav.FocusCursor(); },
                 VirtualKey.M when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme)),
                 VirtualKey.Y when Held(VirtualKey.Control) => SyncFolders,
                 VirtualKey.D when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.Compare(core!, active, Other, Root.XamlRoot, Root.ActualTheme)),
@@ -282,6 +288,14 @@ public sealed partial class MainWindow : Window
             }
         }
         if (e.Key != VirtualKey.Tab || FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox || dialogOpen) return;
+        if (FocusManager.GetFocusedElement(Root.XamlRoot) is NavigationView from)
+        {
+            var own = from == LeftNav ? LeftPane : RightPane;
+            Activate(own);
+            own.FocusCursor();
+            e.Handled = true;
+            return;
+        }
         if (Held(VirtualKey.Control))
         {
             active.CycleTab(Held(VirtualKey.Shift) ? -1 : 1);

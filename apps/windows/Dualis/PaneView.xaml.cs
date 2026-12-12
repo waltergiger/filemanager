@@ -525,6 +525,15 @@ public sealed partial class PaneView : UserControl
             menu.Items.Add(pinItem);
             menu.Items.Add(closeItem);
             chip.ContextFlyout = menu;
+            chip.CanDrag = true;
+            chip.DragStarting += (_, e) =>
+            {
+                draggedTab = (this, index);
+                e.Data.SetText(tab.Title);
+                e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            };
+            chip.DropCompleted += (_, _) => draggedTab = null;
+            TakeTabDrops(chip, index);
             TabStrip.Children.Add(chip);
         }
         var plus = new Border
@@ -539,7 +548,77 @@ public sealed partial class PaneView : UserControl
         };
         ToolTipService.SetToolTip(plus, "New tab (Ctrl+T)");
         plus.Tapped += (_, _) => { NewTab(); FocusCursor(); };
+        TakeTabDrops(plus, tabs.Count);
         TabStrip.Children.Add(plus);
+    }
+
+    // The tab being dragged, of either pane. Only tabs are taken here; files dropped on the bar are not.
+    private static (PaneView Pane, int Index)? draggedTab;
+
+    private void TakeTabDrops(Border place, int index)
+    {
+        place.AllowDrop = true;
+        place.DragOver += (_, e) =>
+        {
+            if (draggedTab is not { } dragged) return;
+            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            e.DragUIOverride.Caption = dragged.Pane == this ? "Move tab here" : dragged.Pane.tabs.Count == 1 ? "Copy tab to this pane" : "Move tab to this pane";
+            e.Handled = true;
+        };
+        place.Drop += (_, e) =>
+        {
+            if (draggedTab is not { } dragged) return;
+            draggedTab = null;
+            e.Handled = true;
+            DropTab(dragged.Pane, dragged.Index, index);
+        };
+    }
+
+    /// Puts a dragged tab before the tab at `index` (or at the end). From the other pane the tab moves over;
+    /// a pane's last tab stays where it is and arrives here as an unpinned copy.
+    private void DropTab(PaneView source, int from, int index)
+    {
+        if (from < 0 || from >= source.tabs.Count) return;
+        var shown = tabs[current];
+        if (source == this)
+        {
+            var tab = tabs[from];
+            tabs.RemoveAt(from);
+            tabs.Insert(Math.Clamp(from < index ? index - 1 : index, 0, tabs.Count), tab);
+            current = tabs.IndexOf(shown);
+            ShowTabs();
+            FocusCursor();
+            Navigated?.Invoke(this);
+            return;
+        }
+        shown.Cursor = (FileList.SelectedItem as FileRow)?.Name;
+        var moved = source.tabs[from];
+        if (from == source.current) moved.Cursor = (source.FileList.SelectedItem as FileRow)?.Name;
+        if (source.tabs.Count == 1)
+        {
+            moved = new PaneTab { Volume = moved.Volume, Path = moved.Path, Cursor = moved.Cursor, VolumeName = moved.VolumeName };
+        }
+        else
+        {
+            var sourceShown = source.tabs[source.current];
+            source.tabs.RemoveAt(from);
+            if (sourceShown == moved)
+            {
+                source.current = Math.Min(from, source.tabs.Count - 1);
+                source.ShowTabs();
+                _ = source.Navigate(source.tabs[source.current].Path, source.tabs[source.current].Cursor, takeFocus: false, volume: source.tabs[source.current].Volume);
+            }
+            else
+            {
+                source.current = source.tabs.IndexOf(sourceShown);
+                source.ShowTabs();
+                source.Navigated?.Invoke(source);
+            }
+        }
+        tabs.Insert(Math.Clamp(index, 0, tabs.Count), moved);
+        current = tabs.IndexOf(moved);
+        ShowTabs();
+        _ = Navigate(moved.Path, moved.Cursor, volume: moved.Volume);
     }
 
     // MARK: Opening

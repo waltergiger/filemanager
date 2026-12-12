@@ -6,7 +6,7 @@ param(
     [string]$Picture = "",
     # Takes the picture of another window of the app whose title contains this text (the viewer, find, synchronize).
     [string]$PictureOf = "",
-    # Drags a pane row (by the name shown in its first column) onto another pane row or a navigation row, with the
+    # Drags a pane row (by the name shown in its first column, or a tab written "tab:Title") onto another pane row, a tab or a navigation row, with the
     # real mouse pointer. Only done while Dualis is in front and both points lie in its window. -DragShift moves.
     # Clicks the first text of that exact wording (a part of the path line, a column title) with the real pointer,
     # under the same guard as dragging.
@@ -104,12 +104,14 @@ if ($DragFrom -and $DragTo) {
     $isText = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
     $isButton = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
     $rowOf = { param($name) $root.FindAll($all, $isItem) | Where-Object { ($_.FindFirst($all, $isText)).Current.Name -eq $name } | Select-Object -First 1 }
-    $from = & $rowOf $DragFrom
-    $to = & $rowOf $DragTo
+    # "tab:Name" stands for a tab of that title (the first one found; the left pane comes first).
+    $tabOf = { param($name) $root.FindAll($all, $isText) | Where-Object { $_.Current.Name -eq $name -and $_.Current.AutomationId -like "Tab*" } | Select-Object -First 1 }
+    $from = if ($DragFrom -like "tab:*") { & $tabOf $DragFrom.Substring(4) } else { & $rowOf $DragFrom }
+    $to = if ($DragTo -like "tab:*") { & $tabOf $DragTo.Substring(4) } else { & $rowOf $DragTo }
     if (-not $to) { $to = $root.FindAll($all, $isButton) | Where-Object { $_.Current.Name -eq $DragTo -and $_.Current.AutomationId -like "Nav*" } | Select-Object -First 1 }
     if (-not $from -or -not $to) { Write-Error "Row not found: from=$([bool]$from) to=$([bool]$to)"; exit 1 }
     $a = $from.Current.BoundingRectangle; $b = $to.Current.BoundingRectangle
-    $x1 = [int]($a.X + 60); $y1 = [int]($a.Y + $a.Height / 2); $x2 = [int]($b.X + [Math]::Min(60, $b.Width / 2)); $y2 = [int]($b.Y + $b.Height / 2)
+    $x1 = [int]($a.X + [Math]::Min(60, $a.Width / 2)); $y1 = [int]($a.Y + $a.Height / 2); $x2 = [int]($b.X + [Math]::Min(60, $b.Width / 2)); $y2 = [int]($b.Y + $b.Height / 2)
     if (-not (Test-Front)) {
         try { $root.SetFocus() } catch {}
         [DualisWin32]::SetForegroundWindow($handle) | Out-Null

@@ -370,3 +370,10 @@
 - `SavedWindow` in the session file. Bug found by the test: `AppWindow.Changed` fired during start and saved defaults over the session before it had been read; `restoring` now starts as true.
 - Icon: `Assets/Dualis.ico` built with Pillow from the 1024 px PNG; the SDK already includes `Assets/*` as content, so the project file only updates the item.
 - Coordinates seen from a script that is not DPI-aware are scaled (1.5 here); comparisons must use the same view for both sides.
+
+## 2026-12-12 — Windows app: navigation by keyboard and menu, tab dragging (Windows session)
+- `NavigationView.Keys.cs`: the control itself takes the focus (its row buttons cannot, they are not tab stops) and paints a cursor; rows are rebuilt often, so the cursor is kept by what the row stands for and placed again after each rebuild. `OpenIn` (Own, Other, NewTab) rides on the `Open` event.
+- Tabs: a static `draggedTab` in `PaneView` names the tab in flight; chips and the + accept it. Files dropped on the tab bar are still not taken.
+- `inspect-window.ps1`: `-DragFrom tab:Title` / `-DragTo tab:Title`.
+- A menu opened from the keyboard is its own window, so the window picture does not show it; it was checked by choosing an entry through UI Automation.
+- No core change.
