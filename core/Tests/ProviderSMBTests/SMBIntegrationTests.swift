@@ -107,3 +107,63 @@ struct SMBIntegration {
         #expect(Date().timeIntervalSince(started) < 6)
     }
 }
+
+#if os(Windows)
+/// Against this PC's own file sharing, as the person signed in to Windows (no password involved). Needs the "Users"
+/// share Windows offers by default and the temporary folder below it; returns early where either is missing.
+@Suite(.serialized)
+struct SMBThroughWindowsClient {
+    private static func scratch() -> String? {
+        let temp = FileManager.default.temporaryDirectory.path.replacingOccurrences(of: "\\", with: "/")
+        guard let cut = temp.range(of: ":/Users/", options: .caseInsensitive) else { return nil }
+        let inner = temp[cut.upperBound...].split(separator: "/").joined(separator: "/")
+        return "/Users/" + inner + "/dualis-smb-" + UUID().uuidString.prefix(8)
+    }
+
+    @Test func roundTripOnThisPC() async throws {
+        let p = SMBProvider(config: SMBConfig(host: "localhost", user: "", password: "", connectTimeout: .seconds(2)))
+        guard (try? await p.connect()) != nil, try await p.listAll("/").contains(where: { $0.name == "Users" && $0.isDirectory }),
+              let base = Self.scratch() else { return }
+        #expect(try await p.stat("/").isDirectory)
+        #expect(try await p.stat("/Users").name == "Users")
+        try await p.mkdir(base)
+        await #expect(throws: VFSError.exists) { try await p.mkdir(base) }
+        let payload = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try await p.write(base + "/data ü.bin", offset: 0, data: payload.prefix(200_000))
+        try await p.write(base + "/data ü.bin", offset: 200_000, data: payload.suffix(100_000))
+        try await p.finishWrite(base + "/data ü.bin", commit: true)
+        #expect(try await p.read(base + "/data ü.bin", offset: 0, length: 1 << 20) == payload)
+        #expect(try await p.read(base + "/data ü.bin", offset: 250_000, length: 100_000) == payload.suffix(50_000))
+        #expect(try await p.stat(base + "/data ü.bin").size == 300_000)
+        try await p.setModified(base + "/data ü.bin", to: 1_700_000_000)
+        #expect(try await p.stat(base + "/data ü.bin").modified == 1_700_000_000)
+        try await p.mkdir(base + "/sub")
+        try await p.rename(base + "/data ü.bin", to: base + "/sub/moved.bin")
+        #expect(try await p.listAll(base).map(\.name) == ["sub"])
+        #expect(try await p.listAll(base + "/sub").map(\.name) == ["moved.bin"])
+        await #expect(throws: VFSError.io(EXDEV)) { try await p.rename(base + "/sub/moved.bin", to: "/Other/moved.bin") }
+        await #expect(throws: VFSError.permissionDenied) { try await p.mkdir("/NewShare") }
+        await #expect(throws: VFSError.permissionDenied) { try await p.remove("/Users") }
+        await #expect(throws: (any Error).self) { try await p.remove(base + "/sub") }
+        try await p.remove(base + "/sub/moved.bin")
+        try await p.remove(base + "/sub")
+        try await p.remove(base)
+        await #expect(throws: VFSError.notFound) { try await p.stat(base) }
+        await p.disconnect()
+    }
+
+    @Test func failuresMapToVolumeStates() async throws {
+        // Demanding encryption cannot be honoured through the system's client, so it is refused, not ignored.
+        await #expect(throws: VFSError.untrusted) {
+            try await SMBProvider(config: SMBConfig(host: "localhost", user: "", password: "", requireEncryption: true)).connect()
+        }
+        await #expect(throws: VFSError.unsupported) { try await SMBProvider(config: SMBConfig(host: "localhost", port: 4450, user: "", password: "")).connect() }
+        // 192.0.2.0/24 is reserved for documentation: nothing answers there.
+        await #expect(throws: VFSError.offline) {
+            try await SMBProvider(config: SMBConfig(host: "192.0.2.1", user: "", password: "", connectTimeout: .seconds(1))).connect()
+        }
+        let p = SMBProvider(config: SMBConfig(host: "localhost", user: "", password: "", initialShare: "dualis-no-such-share", connectTimeout: .seconds(2)))
+        await #expect(throws: VFSError.notFound) { try await p.connect() }
+    }
+}
+#endif

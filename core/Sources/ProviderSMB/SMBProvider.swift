@@ -1,4 +1,6 @@
+#if canImport(AMSMB2)
 import AMSMB2
+#endif
 import DualisKit
 import Foundation
 import VFSCore
@@ -30,6 +32,8 @@ public struct SMBConfig: Sendable {
     }
 }
 
+// Windows has its own SMBProvider (SMBProvider+Windows.swift), built on the system's SMB client.
+#if canImport(AMSMB2)
 /// One SMB server. Paths are "/share/folder/file": the root lists the server's shares and each share gets its own
 /// session on first use, so a single permanent volume can cover a whole NAS.
 public actor SMBProvider: ConnectableProvider {
@@ -269,3 +273,4 @@ public actor SMBProvider: ConnectableProvider {
         }
     }
 }
+#endif

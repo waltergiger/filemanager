@@ -19,7 +19,7 @@ let vcpkg: String? = {
 }()
 let fromVcpkg: Set<String> = ["CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderFTPTests", "ProviderArchiveTests"]
 
-let notOnWindows: Set<String> = Set(["ProviderSMB", "ProviderNFS", "ProviderSMBTests", "ProviderNFSTests"]).union(vcpkg == nil ? fromVcpkg : [])
+let notOnWindows: Set<String> = Set(["ProviderNFS", "ProviderNFSTests"]).union(vcpkg == nil ? fromVcpkg : [])
 let vcpkgHeaders: [CSetting] = vcpkg.map { [.unsafeFlags(["-I", $0 + "/include"])] } ?? []
 let vcpkgLibraries: [LinkerSetting] = vcpkg.map { [.unsafeFlags(["-L", $0 + "/lib"])] } ?? []
 
@@ -43,8 +43,10 @@ let allTargets: [Target] = [
     ),
     .target(
         name: "ProviderSMB",
-        dependencies: ["VFSCore", .product(name: "AMSMB2", package: "AMSMB2")],
-        swiftSettings: [.swiftLanguageMode(.v5)]
+        // On Windows the provider drives the system's own SMB client (mpr) and needs no client library.
+        dependencies: onWindows ? ["VFSCore", "ProviderLocal"] : ["VFSCore", .product(name: "AMSMB2", package: "AMSMB2")],
+        swiftSettings: [.swiftLanguageMode(.v5)],
+        linkerSettings: onWindows ? [.linkedLibrary("mpr")] : []
     ),
     .target(name: "CCurlShim", cSettings: vcpkgHeaders, linkerSettings: [.linkedLibrary(onWindows ? "libcurl" : "curl")] + vcpkgLibraries),
     .target(name: "ProviderFTP", dependencies: ["VFSCore", "CCurlShim"], swiftSettings: [.swiftLanguageMode(.v5)]),
