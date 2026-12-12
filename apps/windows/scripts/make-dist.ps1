@@ -53,6 +53,8 @@ Get-ChildItem $out -Recurse -Filter *.pdb | Remove-Item -Force -Confirm:$false
 # 3. The core beside the app, with the Swift runtime it loads at start.
 Copy-Item $products.FullName $out
 Copy-Item (Join-Path $products.DirectoryName "dualisctl.exe") $out
+# libnfs is a library of its own beside the core (NFS volumes).
+Copy-Item (Join-Path $products.DirectoryName "CNFS.dll") $out
 $runtime = Split-Path (Get-Command swiftCore.dll -ErrorAction Stop).Source
 Get-ChildItem $runtime -Filter *.dll | Copy-Item -Destination $out
 # libcurl, libarchive and what they need (FTP, archives), when vcpkg has built them.

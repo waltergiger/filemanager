@@ -6,7 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <win32/win32_compat.h>
+#define S_ISDIR(m) (((m) & 0170000) == 0040000)
+#define S_ISREG(m) (((m) & 0170000) == 0100000)
+#define S_ISLNK(m) (((m) & 0170000) == 0120000)
+typedef long suseconds_t;
+#else
 #include <sys/time.h>
+#endif
 
 #include "libnfs/include/nfsc/libnfs.h"
 

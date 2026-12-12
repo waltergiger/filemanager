@@ -19,7 +19,7 @@ let vcpkg: String? = {
 }()
 let fromVcpkg: Set<String> = ["CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderFTPTests", "ProviderArchiveTests"]
 
-let notOnWindows: Set<String> = Set(["ProviderNFS", "ProviderNFSTests"]).union(vcpkg == nil ? fromVcpkg : [])
+let notOnWindows: Set<String> = vcpkg == nil ? fromVcpkg : []
 let vcpkgHeaders: [CSetting] = vcpkg.map { [.unsafeFlags(["-I", $0 + "/include"])] } ?? []
 let vcpkgLibraries: [LinkerSetting] = vcpkg.map { [.unsafeFlags(["-L", $0 + "/lib"])] } ?? []
 
@@ -101,6 +101,7 @@ let package = Package(
         // Citadel does not compile on Windows as published; Vendor/Citadel is the same version with three small
         // changes (see its WINDOWS-CHANGES.md). macOS keeps the upstream package below.
         .package(path: "Vendor/Citadel"),
+        .package(path: "Vendor/CNFS"),
     ] : [
         .package(url: "https://github.com/orlandos-nl/Citadel.git", from: "0.7.0"),
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),

@@ -3,6 +3,11 @@ import DualisKit
 import Foundation
 import VFSCore
 
+#if os(Windows)
+// Microsoft's C library has no such error number; this is the Windows Sockets one for the same condition.
+private let EHOSTDOWN: Int32 = 10064
+#endif
+
 public struct NFSConfig: Sendable {
     public var host: String
     /// 2049 means "the standard setup": for NFSv3 the server's portmapper is asked where its services listen.

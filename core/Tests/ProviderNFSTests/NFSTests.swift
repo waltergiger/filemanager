@@ -13,6 +13,9 @@ private func target(version: Int = 3) -> NFSConfig? {
     return config
 }
 
+/// DUALIS_NFS_TEST_VERSIONS=3 limits the run to the versions the server speaks (Tests/Support/nfs3_test_server.py has only 3).
+private let versions: [Int] = ProcessInfo.processInfo.environment["DUALIS_NFS_TEST_VERSIONS"]?.split(separator: ",").compactMap { Int($0) } ?? [3, 4]
+
 struct NFSParsing {
     @Test func userAndGroupNumbers() {
         #expect(NFSConfig.ids("1026:100").uid == 1026 && NFSConfig.ids("1026:100").gid == 100)
@@ -31,7 +34,7 @@ struct NFSParsing {
 
 @Suite(.enabled(if: target() != nil))
 struct NFSAgainstAServer {
-    @Test(arguments: [3, 4]) func filesAndFoldersRoundTrip(version: Int) async throws {
+    @Test(arguments: versions) func filesAndFoldersRoundTrip(version: Int) async throws {
         let p = NFSProvider(config: target(version: version)!)
         _ = try await p.connect()
         let dir = "/dualis-\(UUID().uuidString.prefix(8))"
