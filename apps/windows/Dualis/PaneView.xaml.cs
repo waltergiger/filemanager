@@ -933,14 +933,18 @@ public sealed partial class PaneView : UserControl
 
     /// Enter opens a file with the program Windows has for it; F4 opens it in the editor. Only files on this PC:
     /// a file on a server would have to be fetched first.
+    /// Raised for Enter or F4 on a file that is not on this PC; the window fetches a copy and opens that.
+    public event Action<PaneView, string, bool>? RemoteOpenRequested;
+
     private void Launch(FileRow row, bool edit)
     {
-        if (!IsLocal)
-        {
-            StatusText.Text = (edit ? "Editing" : "Opening") + " a file on a server is not possible yet; F3 shows it";
-            return;
-        }
-        var file = CorePath.Display(CorePath.Child(Path, row.Name));
+        if (!IsLocal) RemoteOpenRequested?.Invoke(this, row.Name, edit);
+        else LaunchFile(CorePath.Display(CorePath.Child(Path, row.Name)), row.Name, edit);
+    }
+
+    /// Opens a file of this PC with its program, or with the editor from the settings.
+    public void LaunchFile(string file, string name, bool edit)
+    {
         var editor = string.IsNullOrWhiteSpace(AppSettings.Current.Editor) ? "notepad.exe" : AppSettings.Current.Editor.Trim();
         var queue = DispatcherQueue;
         // Starting a program can take a while (first use, slow disk); it must not hold the window.
@@ -955,7 +959,7 @@ public sealed partial class PaneView : UserControl
             }
             catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
-                queue.TryEnqueue(() => StatusText.Text = row.Name + ": " + error.Message);
+                queue.TryEnqueue(() => StatusText.Text = name + ": " + error.Message);
             }
         });
     }

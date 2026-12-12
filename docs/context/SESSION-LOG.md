@@ -377,3 +377,8 @@
 - `inspect-window.ps1`: `-DragFrom tab:Title` / `-DragTo tab:Title`.
 - A menu opened from the keyboard is its own window, so the window picture does not show it; it was checked by choosing an entry through UI Automation.
 - No core change.
+
+## 2026-12-12 — Windows app: opening files on servers (Windows session)
+- `RemoteOpen.cs` (part of `MainWindow`): `jobs.submit` copy with `overwrite` into a fresh folder below `%LOCALAPPDATA%\Dualis\Open`, then `jobs.wait`, then read-only + mark of the web, then the pane's `LaunchFile`. The Mac removes the execute bit from such a copy; Windows has no such bit, so runnable types are refused by extension and the copy carries the zone mark.
+- The test in the window could not run: the PC's screen was locked (`LockApp` in front) and `inspect-window.ps1` rightly sent nothing. The core's part was checked with a small JSON-RPC script against `dualisd` and `core/Tests/Support/dav_test_server.py`; the test volume and its stored test password were removed again.
+- No core change.

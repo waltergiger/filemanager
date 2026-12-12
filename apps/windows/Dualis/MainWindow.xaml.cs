@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window
             nav.Remove += volume => _ = RemoveVolume(volume);
             nav.Rename += volume => _ = Sheet(() => RenameVolume(volume));
             pane.TerminalRequested += OpenTerminal;
+            pane.RemoteOpenRequested += (p, name, edit) => _ = OpenRemote(p, name, edit);
             nav.TreeChanged += SaveSession;
             nav.Dropped += (target, data, move) => _ = Drop(target, data, move, pane);
             pane.OperationRequested += (p, operation) => _ = Run(operation, p);
@@ -196,6 +197,7 @@ public sealed partial class MainWindow : Window
             LeftPane.ShowMessage("The core could not be started: " + error.Message);
             return;
         }
+        ClearOpenCache();
         core.Exited += () => DispatcherQueue.TryEnqueue(() =>
         {
             foreach (var pane in Panes) pane.ShowMessage("The core has stopped.");
