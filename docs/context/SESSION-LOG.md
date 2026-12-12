@@ -464,3 +464,8 @@
 - Owner's request. Tagged `v1.0.0`. Since 0.9.0: the Windows version (WinUI 3 front end over the shared core as `dualisd`; local files, SFTP, WebDAV, FTP/FTPS, SMB through the system's client, NFS, archives, plugins; tools, tabs, navigation with keyboard and menu, function-key bar, About, package script), the core on Windows (named pipe for `dualisctl`, share listing, network watch), and on the Mac own tab names and pinned tabs that keep their folder.
 - `VERSION` is shared: the Mac app shows 1.0.0 from its next build. The Mac build and its tests were not run for this commit (the last Mac check covered the core up to 0e9d0fa plus the tab-name change made there).
 - Still unchecked at this version: NFS against a real server, FTPS with TLS session reuse, the open points listed under "Not checked" in STATUS.md.
+
+## 2026-12-12 — Mac build of version 1.0.0 (Mac session)
+- On d6d6732: `cd core && swift test` 132 pass. `./apps/macos/scripts/make-dmg.sh` built `build/Dualis.app` (1.0.0, build 80) and `build/Dualis-1.0.0-arm64.dmg`, SHA-256 `64dcc2541be49b4ea8339899d4cfaaaf928ec494ae8a52390f8da62d88050dd8`.
+- Checked: the image mounts, holds the app, the Applications link and the note; version 1.0.0 in the bundle; signature verifies; the bundled `dualisctl` runs from the image; Dualis restarted from the new build and answers on its socket.
+- Not checked: the image on another Mac, macOS 14/15, the Gatekeeper path, About window by eye. Ad-hoc signed, not notarized, Apple silicon only (D40).
