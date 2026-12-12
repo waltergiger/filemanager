@@ -342,3 +342,10 @@
 - The sheet had grown too tall: its result line scrolled out of view and UI Automation no longer reported it. User and Password now share a row.
 - While a test has Dualis in front, keystrokes meant for other windows land in it. Seen as stray characters in the password field. Tests that need the window in front should be short, and nothing typed by chance may be submitted (the test pressed Esc).
 - No core change in this step.
+
+## 2026-12-12 — SFTP on Windows: read-only test by the owner (Windows session)
+- The test key never became effective on the server: `ssh -o BatchMode=yes -o PreferredAuthentications=publickey` is refused although the key is offered. An earlier "works" from the owner came from a check command that still allowed the password. Lesson for check commands: forbid the fallback (`BatchMode=yes`) or the check proves nothing.
+- To rule out the provider, two temporary debug lines showed: host key fingerprint received, key file parsed to the right public key, signature valid; Citadel then reports `allAuthenticationOptionsFailed`, which is the server's refusal. The debug lines were removed again.
+- A password was pasted into the chat by mistake. It was not used; the owner was told to change it and to type passwords only at the terminal prompt or in the app.
+- The owner then signed in themself in the app with the password: connected, volume opened, folders listed, F3 showed a file. That is the first successful SFTP session of the Windows build.
+- Still open for SFTP on Windows: key sign-in through Dualis, all writing, the test suite. **Pending: Mac check** of `core/Package.swift` (Windows branch only).
