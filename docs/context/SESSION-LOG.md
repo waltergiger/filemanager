@@ -382,3 +382,7 @@
 - `RemoteOpen.cs` (part of `MainWindow`): `jobs.submit` copy with `overwrite` into a fresh folder below `%LOCALAPPDATA%\Dualis\Open`, then `jobs.wait`, then read-only + mark of the web, then the pane's `LaunchFile`. The Mac removes the execute bit from such a copy; Windows has no such bit, so runnable types are refused by extension and the copy carries the zone mark.
 - The test in the window could not run: the PC's screen was locked (`LockApp` in front) and `inspect-window.ps1` rightly sent nothing. The core's part was checked with a small JSON-RPC script against `dualisd` and `core/Tests/Support/dav_test_server.py`; the test volume and its stored test password were removed again.
 - No core change.
+
+## 2026-12-12 — Windows app: saved servers in the connect sheet (Windows session)
+- `ServerHistory.cs` (records + pure functions + file) and a list in `ConnectSheet`. No RPC method was added for it: the Mac app's `ServerHistoryStore` also lives in the app, so the core stays untouched.
+- Still locked screen: nothing checked in the window. Open window checks so far: opening files on servers, saved servers.

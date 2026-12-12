@@ -24,6 +24,8 @@ public sealed class ConnectSheet
     private readonly Button connect = new() { Content = "Connect", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private readonly Button addAnyway = new() { Content = "Add Anyway", Visibility = Visibility.Collapsed };
     private bool busy;
+    private readonly StackPanel saved = new() { Spacing = 2 };
+    private List<SavedServer> history = [];
 
     /// The volume that was mapped, or null when the sheet was cancelled.
     public VolumeInfo? Added { get; private set; }
@@ -79,6 +81,7 @@ public sealed class ConnectSheet
                 Width = 520,
                 Children =
                 {
+                    new ScrollViewer { Content = saved, MaxHeight = 132, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                     Labeled("Address", address), hint, Pair(Labeled("User", user), Labeled("Password", password)), Labeled("Key file", keyFile), Labeled("Name", name),
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0), Children = { connect, test, addAnyway } },
                     result,
@@ -97,8 +100,67 @@ public sealed class ConnectSheet
         }
     }
 
+    /// Draws the servers offered again: favourites first, then the ones used last. A click fills the fields.
+    private void ShowSaved()
+    {
+        saved.Children.Clear();
+        void Group(string title, IEnumerable<SavedServer> entries)
+        {
+            var list = entries.ToList();
+            if (list.Count == 0) return;
+            saved.Children.Add(new TextBlock { Text = title, FontSize = 11, Foreground = Themed("Dim"), Margin = new Thickness(0, 2, 0, 0) });
+            foreach (var entry in list)
+            {
+                var pick = new Button
+                {
+                    Content = new TextBlock { Text = entry.Shown, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis },
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(8, 3, 8, 3),
+                    IsTabStop = false,
+                };
+                AutomationProperties.SetAutomationId(pick, "SavedServer");
+                pick.Click += (_, _) =>
+                {
+                    address.Text = entry.Url;
+                    user.Text = "";
+                    keyFile.Text = entry.KeyPath ?? "";
+                    name.Text = entry.Name ?? "";
+                    password.Focus(FocusState.Programmatic);
+                };
+                var star = new Button { Content = entry.Favorite ? "\u2605" : "\u2606", Padding = new Thickness(7, 2, 7, 3), IsTabStop = false };
+                AutomationProperties.SetName(star, entry.Favorite ? "Remove from favourites" : "Add to favourites");
+                star.Click += (_, _) => Change(ServerHistory.ToggleFavorite(history, entry.Url));
+                var forget = new Button { Content = "\u2715", FontSize = 10, Padding = new Thickness(7, 4, 7, 4), IsTabStop = false };
+                AutomationProperties.SetName(forget, "Forget this server");
+                forget.Click += (_, _) => Change(ServerHistory.Forget(history, entry.Url));
+                var row = new Grid { ColumnSpacing = 4 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(pick);
+                Grid.SetColumn(star, 1);
+                row.Children.Add(star);
+                Grid.SetColumn(forget, 2);
+                row.Children.Add(forget);
+                saved.Children.Add(row);
+            }
+        }
+        Group("Favourites", ServerHistory.Favorites(history));
+        Group("Used last", ServerHistory.Recents(history));
+    }
+
+    private void Change(List<SavedServer> changed)
+    {
+        history = changed;
+        _ = ServerHistory.Save(history);
+        ShowSaved();
+    }
+
     public async Task<VolumeInfo?> Show()
     {
+        history = await ServerHistory.Load();
+        ShowSaved();
         await dialog.ShowAsync();
         return Added;
     }
@@ -182,6 +244,7 @@ public sealed class ConnectSheet
                 }
             }
             Added = VolumeInfo.From(await core.CallAsync("volumes.add", Request()));
+            await ServerHistory.Save(ServerHistory.Note(history, url, label.Length > 0 ? label : null, key.Length > 0 ? key : null));
             dialog.Hide();
         }
         catch (RpcException error)
