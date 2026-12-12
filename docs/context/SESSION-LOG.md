@@ -433,3 +433,8 @@
 - `./apps/macos/scripts/make-app.sh`: bundle built, signature verifies. Dualis restarted from it; `dualisctl ls ~` answers; the three SMB volumes are online and a listing of one volume's root comes back.
 - Not checked: the suites that need servers (SMB, SFTP, FTP/FTPS, NFS, WebDAV) — so the FTP end-of-file fix and the provider changes are untested on the Mac; an SFTP, FTP or NFS volume in the app; the app's windows by eye; `make-dmg.sh`.
 - Core work on Windows can continue.
+
+## 2026-12-12 — Windows: owner's check of SMB, NFS left as it is (Windows session)
+- The owner first saw "not available" for SMB and NFS: the copy in `C:\Program Files\Dualis` was build 49 from the night before (installed by hand, writable for administrators only). After copying the current package (build 70) over it, **the owner reports that SMB works** against their own server. Which details were tried (user and password, a wrong password) was not said.
+- **NFS against a real server:** the owner cannot really test it and decided to leave it as it is. It stays checked against the project's own NFS version 3 test server only.
+- D50 and D51 accepted by the owner the same day.
