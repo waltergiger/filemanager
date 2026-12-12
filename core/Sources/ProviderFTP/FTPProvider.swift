@@ -126,6 +126,9 @@ public actor FTPProvider: ConnectableProvider {
     private let connection = FTPConnection()
     /// FTP has no stat; the last folder listing answers the engine's per-file questions for a moment.
     private var recent: (path: String, entries: [Entry], at: ContinuousClock.Instant)?
+    #if os(Windows)
+    private var reading: (path: String, size: Int64)?
+    #endif
 
     public init(config: FTPConfig) {
         self.config = config
@@ -247,6 +250,14 @@ public actor FTPProvider: ConnectableProvider {
 
     public func read(_ path: String, offset: Int64, length: Int) async throws -> Data {
         guard length > 0 else { return Data() }
+        #if os(Windows)
+        // The libcurl built for Windows reports a range that reaches past the end of the file as a failed transfer,
+        // although every byte up to the end arrived. So the range is cut to the size, asked once per file.
+        if offset == 0 || reading?.path != path { reading = (try? await stat(path).size).map { (path, $0) } }
+        let left = reading.map { $0.size - offset } ?? Int64(length)
+        guard left > 0 else { return Data() }
+        let length = Int(min(Int64(length), left))
+        #endif
         do {
             return try await perform(.init(url: try url(path, folder: false), range: "\(offset)-\(offset + Int64(length) - 1)"))
         } catch {
