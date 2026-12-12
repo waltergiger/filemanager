@@ -736,13 +736,45 @@ public sealed partial class MainWindow : Window
     private void ToolTerminal_Click(object sender, RoutedEventArgs e) => OpenTerminal(active);
     private void ToolAbout_Click(object sender, RoutedEventArgs e) => _ = Sheet(ShowAbout);
 
+    private void FKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (core is null || dialogOpen || sender is not Button { Tag: string command }) return;
+        // The click must not leave the keyboard on the bar: the next key belongs to the pane again.
+        active.FocusCursor();
+        if (command == "Connect") _ = Connect(); else active.Run(command);
+    }
+
     private async Task ShowAbout()
     {
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         var stamp = System.IO.Path.Combine(AppContext.BaseDirectory, "VERSION.txt");
-        // A packaged copy carries the build and commit in VERSION.txt; a development build only knows its version.
-        var built = await Task.Run(() => System.IO.File.Exists(stamp) ? System.IO.File.ReadAllText(stamp).Trim() : null);
-        var lines = new List<string> { "Version " + (built ?? $"{version?.Major}.{version?.Minor}.{version?.Build} (development build)") };
+        // A packaged copy carries version, build, commit, date and author in VERSION.txt (written by make-dist.ps1 from
+        // git, so nothing personal is in the sources); a development build only knows its version.
+        var built = await Task.Run(() => System.IO.File.Exists(stamp) ? System.IO.File.ReadAllLines(stamp) : []);
+        string Stamped(string key) => built.Skip(1).Select(l => l.Split(": ", 2)).FirstOrDefault(p => p.Length == 2 && p[0] == key)?[1].Trim() is { Length: > 0 } value ? value : "—";
+        var date = Stamped("Date");
+        if (DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)) date = day.ToLongDateString();
+        var facts = new Grid { ColumnSpacing = 16, RowSpacing = 7, Padding = new Thickness(14, 11, 14, 12), CornerRadius = new CornerRadius(8),
+                               Background = Palette.Brush("Bg2"), BorderBrush = Palette.Brush("Line"), BorderThickness = new Thickness(1) };
+        facts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        facts.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        void Fact(string label, string value)
+        {
+            var row = facts.RowDefinitions.Count;
+            facts.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var name = new TextBlock { Text = label, FontSize = 12, Foreground = Palette.Brush("Dim") };
+            var text = new TextBlock { Text = value, FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "About" + label);
+            Grid.SetRow(name, row);
+            Grid.SetRow(text, row);
+            Grid.SetColumn(text, 1);
+            facts.Children.Add(name);
+            facts.Children.Add(text);
+        }
+        Fact("Version", built.Length > 0 ? built[0].Trim() : $"{version?.Major}.{version?.Minor}.{version?.Build} (development build)");
+        Fact("Date", date);
+        Fact("Author", Stamped("Author"));
+        var lines = new List<string>();
         if (core is not null)
         {
             try
@@ -756,14 +788,18 @@ public sealed partial class MainWindow : Window
                 lines.Add("The core does not answer.");
             }
         }
-        var text = new TextBlock { Text = string.Join(Environment.NewLine, lines), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 12 };
+        var text = new TextBlock { Text = string.Join(Environment.NewLine, lines), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 11, Foreground = Palette.Brush("Dim") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "ToolAbout");
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             RequestedTheme = Root.ActualTheme,
             Title = "Dualis",
-            Content = new StackPanel { Spacing = 10, Width = 460, Children = { new TextBlock { Text = "A dual-pane file manager with permanent volumes.", TextWrapping = TextWrapping.Wrap }, text } },
+            Content = new StackPanel
+            {
+                Spacing = 12, Width = 460,
+                Children = { new TextBlock { Text = "A fast dual-pane file manager for Windows with permanent network volumes that never get in the way.", TextWrapping = TextWrapping.Wrap }, facts, text },
+            },
             CloseButtonText = "Close",
         };
         await dialog.ShowAsync();

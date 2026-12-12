@@ -438,3 +438,9 @@
 - The owner first saw "not available" for SMB and NFS: the copy in `C:\Program Files\Dualis` was build 49 from the night before (installed by hand, writable for administrators only). After copying the current package (build 70) over it, **the owner reports that SMB works** against their own server. Which details were tried (user and password, a wrong password) was not said.
 - **NFS against a real server:** the owner cannot really test it and decided to leave it as it is. It stays checked against the project's own NFS version 3 test server only.
 - D50 and D51 accepted by the owner the same day.
+
+## 2026-12-12 — Windows app: function-key bar, About with date and author (Windows session)
+- Owner: the function keys are not shown at the bottom; where is About with version and author. The bar existed on the Mac only; About existed under Tools but showed only the version line.
+- Bar: a fourth row in `MainWindow.xaml`, eight equal columns, `PaneView.Run(command)` for what the buttons ask. F3 or F4 with the cursor on a folder says so in the status line, as the Mac does.
+- About: `VERSION.txt` gains `Date:` and `Author:` lines; the first line is unchanged.
+- Test note: `inspect-window.ps1 -Press Close` presses the window's own close button before a dialog's; send ESC instead.

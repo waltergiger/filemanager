@@ -9,6 +9,7 @@
             <RowDefinition Height="46" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="TitleBarArea" Grid.Row="0" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
@@ -93,5 +94,77 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+
+        <!-- The function keys, as on the Mac: what each does, and a button for the mouse. They act on the active pane. -->
+        <Grid x:Name="KeyBar" Grid.Row="3" Background="{ThemeResource Line}" ColumnSpacing="1" Padding="0,1,0,0">
+            <Grid.Resources>
+                <Style x:Key="FKey" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Background" Value="{ThemeResource Bg2}" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="CornerRadius" Value="0" />
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="4,5,4,6" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+            </Grid.Resources>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Tag="View" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyView" AutomationProperties.Name="F3 View">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F3" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="View" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Tag="Edit" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyEdit" AutomationProperties.Name="F4 Edit">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F4" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Edit" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Tag="Copy" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyCopy" AutomationProperties.Name="F5 Copy">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F5" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Copy" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Tag="Move" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyMove" AutomationProperties.Name="F6 Move">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F6" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Move" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="4" Tag="NewFolder" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyNewFolder" AutomationProperties.Name="F7 New Folder">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F7" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="New Folder" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="5" Tag="Delete" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyDelete" AutomationProperties.Name="F8 Delete">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F8" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Delete" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="6" Tag="Terminal" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyTerminal" AutomationProperties.Name="F9 Terminal here">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="F9" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Terminal here" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="7" Tag="Connect" Click="FKey_Click" Style="{StaticResource FKey}" AutomationProperties.AutomationId="FKeyConnect" AutomationProperties.Name="Ctrl+K Connect">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="Ctrl+K" Foreground="{ThemeResource Dim}" FontSize="11.5" />
+                    <TextBlock Text="Connect" Foreground="{ThemeResource Fg1}" FontSize="11.5" />
+                </StackPanel>
+            </Button>
+        </Grid>
     </Grid>
 </Window>

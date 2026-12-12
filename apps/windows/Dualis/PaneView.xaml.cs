@@ -747,6 +747,23 @@ public sealed partial class PaneView : UserControl
         e.Handled = true;
     }
 
+    /// What a button of the function-key bar asks for: the same as the key, on the row under the cursor.
+    public void Run(string command)
+    {
+        var file = FileList.SelectedItem is FileRow { IsDirectory: false } row ? row : null;
+        switch (command)
+        {
+            case "View" when file is not null: _ = View(file); break;
+            case "Edit" when file is not null: Launch(file, edit: true); break;
+            case "View" or "Edit": StatusText.Text = (command == "View" ? "F3 views" : "F4 edits") + " files. Put the cursor on a file."; break;
+            case "Copy": OperationRequested?.Invoke(this, FileOperation.Copy); break;
+            case "Move": OperationRequested?.Invoke(this, FileOperation.Move); break;
+            case "NewFolder": _ = NewFolder(); break;
+            case "Delete": OperationRequested?.Invoke(this, FileOperation.Trash); break;
+            case "Terminal": TerminalRequested?.Invoke(this); break;
+        }
+    }
+
     private void ToggleMark(bool moveDown)
     {
         if (FileList.SelectedItem is FileRow row && !row.IsParent)

@@ -68,7 +68,10 @@ foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
 
 # 4. Install and uninstall for one user, without administrator rights.
 Copy-Item (Join-Path $PSScriptRoot "dist\Install.ps1"), (Join-Path $PSScriptRoot "dist\Uninstall.ps1"), (Join-Path $PSScriptRoot "dist\README.txt") $out
-Set-Content (Join-Path $out "VERSION.txt") "$version (build $build, $(git -C $repo rev-parse --short HEAD))" -Encoding ascii
+# Shown in About Dualis. Date and author come from git, so nothing personal is written into the sources.
+$date = (git -C $repo log -1 --format=%cs).Trim()
+$author = ((git -C $repo config user.name) -replace '[<>&]', '').Trim()
+Set-Content (Join-Path $out "VERSION.txt") @("$version (build $build, $(git -C $repo rev-parse --short HEAD))", "Date: $date", "Author: $author") -Encoding utf8
 
 # 5. One file to carry.
 $zip = Join-Path $repo "build\$name.zip"
