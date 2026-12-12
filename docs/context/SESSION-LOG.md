@@ -459,3 +459,8 @@
 - Owner: check the server for features already on the Mac, then build them. One new Mac commit (20857f1): own tab names, the star legend, pinned tabs keep their folder. `core/` changed only in `PaneCore`; its tests pass on Windows.
 - Windows: `PaneTab.Name`, `SavedTab.Title`, the rule sits in `PaneView.Navigate` (the one place every change of folder passes), `RenameTab` as a sheet. The legend is at the bottom of the left navigation: the Mac has it above the theme switch, which on Windows lives in the title bar.
 - **Trouble with two copies running:** the owner's installed Dualis was running again, and the session file written for the test was overwritten by it before the test build read it. Hence `AppFiles`: `DUALIS_HOME` now moves the app's own files too. Tests no longer need to save and restore the owner's settings.
+
+## 2026-12-12 — Version 1.0.0 (Windows session)
+- Owner's request. Tagged `v1.0.0`. Since 0.9.0: the Windows version (WinUI 3 front end over the shared core as `dualisd`; local files, SFTP, WebDAV, FTP/FTPS, SMB through the system's client, NFS, archives, plugins; tools, tabs, navigation with keyboard and menu, function-key bar, About, package script), the core on Windows (named pipe for `dualisctl`, share listing, network watch), and on the Mac own tab names and pinned tabs that keep their folder.
+- `VERSION` is shared: the Mac app shows 1.0.0 from its next build. The Mac build and its tests were not run for this commit (the last Mac check covered the core up to 0e9d0fa plus the tab-name change made there).
+- Still unchecked at this version: NFS against a real server, FTPS with TLS session reuse, the open points listed under "Not checked" in STATUS.md.
