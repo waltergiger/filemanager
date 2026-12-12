@@ -9,7 +9,7 @@ pale state for unreachable volumes.
 2. Read `docs/context/STATUS.md` and the latest entry in `docs/context/SESSION-LOG.md`.
 
 ## Where things are
-- `docs/ARCHITECTURE.md` — solution architecture (proposed).
+- `docs/ARCHITECTURE.md` — solution architecture as built (1.0.0), with links to the diagrams.
 - `docs/HEADLESS.md` — CLI, JSON-RPC methods, plugin protocol.
 - `docs/context/` — STATUS, DECISIONS, SESSION-LOG, ENVIRONMENT, PROJECT.
 - `design/canvas/` — sources of the visual design boards (mirror of the Claude design canvas).

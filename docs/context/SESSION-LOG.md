@@ -474,4 +474,10 @@
 - Made outside the repo, private to the owner: one document "Dualis – Overview, architecture and repository" with three drawn diagrams (app overview, architecture, repository layout), and one whiteboard for each of the three. Links are at the top of `docs/ARCHITECTURE.md`.
 - They describe the app as built at 1.0.0: Mac app in-process, Windows app through `dualisd` over stdio, `dualisctl` over socket or named pipe.
 - Checked: the three diagrams in the document, as rendered. Not checked: the three whiteboards by eye.
-- No code changed. Open: `docs/ARCHITECTURE.md` itself is still the earlier proposal and has not been rewritten.
+- No code changed.
+
+## 2026-12-12 — ARCHITECTURE.md rewritten as built (Mac session)
+- `docs/ARCHITECTURE.md` now describes version 1.0.0 instead of the proposal of 2026-12-08: processes on both systems, the module table from `core/Package.swift`, the real `FileProvider` protocol, volume states and retry steps, the job engine, both front ends, the differences inside the core, security, tests. Section 11 lists what was proposed and not built (agent process over XPC, `Index` module, persisted jobs, speed limit, SCP, command palette, notarization, conformance suite).
+- Checked against the code by search: protocol signatures, retry steps, socket mode and peer check, named-pipe peer check, plugin owner check, rclone on loopback, WebDAV redirect refusal, hotkey calls, that no job persistence, speed limit, SCP or command palette exists. Not checked: the mermaid diagrams as rendered; Windows-side statements are taken from STATUS and WINDOWS.md, not from a run.
+- `AGENTS.md`: the pointer to the file no longer says "proposed". No code changed, no new decision.
+
