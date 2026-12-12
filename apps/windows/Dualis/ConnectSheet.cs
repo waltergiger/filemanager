@@ -73,6 +73,8 @@ public sealed class ConnectSheet
         {
             XamlRoot = root,
             RequestedTheme = theme,
+            // The stock sheet is narrower than its content and would cut off the right edge.
+            Resources = { ["ContentDialogMaxWidth"] = 600.0 },
             Title = "Connect to Server",
             CloseButtonText = "Cancel",
             Content = new StackPanel

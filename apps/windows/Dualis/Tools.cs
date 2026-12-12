@@ -76,7 +76,7 @@ public static class Tools
         }
         foreach (var algorithm in results.Keys.ToList()) _ = Fill(algorithm);
 
-        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = theme, Title = "Checksums of " + row.Name, Content = panel, CloseButtonText = "Close" };
+        var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = theme, Resources = { ["ContentDialogMaxWidth"] = 640.0 }, Title = "Checksums of " + row.Name, Content = panel, CloseButtonText = "Close" };
         await dialog.ShowAsync();
         // Closing the sheet stops a checksum of a large file that is still running.
         cancel.Cancel();
