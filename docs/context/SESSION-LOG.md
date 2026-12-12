@@ -444,3 +444,7 @@
 - Bar: a fourth row in `MainWindow.xaml`, eight equal columns, `PaneView.Run(command)` for what the buttons ask. F3 or F4 with the cursor on a folder says so in the status line, as the Mac does.
 - About: `VERSION.txt` gains `Date:` and `Author:` lines; the first line is unchanged.
 - Test note: `inspect-window.ps1 -Press Close` presses the window's own close button before a dialog's; send ESC instead.
+
+## 2026-12-12 — Windows app: icon in the title bar and About (Windows session)
+- Owner asked for the icon. The `.ico` was already wired for Windows itself; missing was the picture inside the window.
+- **Mistake in this session:** the owner's installed Dualis was running while the test build was started, and `inspect-window.ps1` took the first Dualis it found: it opened Tools, About in the owner's window. Nothing else was touched there. The script now prefers the build-folder copy; closing the test build is done by process, not by keys.

@@ -83,6 +83,7 @@ public sealed partial class MainWindow : Window
         };
         var icon = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Dualis.ico");
         AppWindow.SetIcon(icon);
+        TitleIcon.Source = Picture;
         WireDividers();
         // Size and position are remembered; written a moment after the last change, not on every pixel of a drag.
         placementTimer = DispatcherQueue.CreateTimer();
@@ -744,6 +745,10 @@ public sealed partial class MainWindow : Window
         if (command == "Connect") _ = Connect(); else active.Run(command);
     }
 
+    /// The app's icon as a picture, for the title bar and About (the .ico beside it is what Windows itself shows).
+    private static Microsoft.UI.Xaml.Media.Imaging.BitmapImage Picture =>
+        new(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Dualis-192.png")));
+
     private async Task ShowAbout()
     {
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -798,7 +803,8 @@ public sealed partial class MainWindow : Window
             Content = new StackPanel
             {
                 Spacing = 12, Width = 460,
-                Children = { new TextBlock { Text = "A fast dual-pane file manager for Windows with permanent network volumes that never get in the way.", TextWrapping = TextWrapping.Wrap }, facts, text },
+                Children = { new Image { Source = Picture, Width = 80, Height = 80, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, -4, 0, 0) },
+                             new TextBlock { Text = "A fast dual-pane file manager for Windows with permanent network volumes that never get in the way.", TextWrapping = TextWrapping.Wrap }, facts, text },
             },
             CloseButtonText = "Close",
         };

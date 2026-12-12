@@ -14,7 +14,10 @@
 
         <Grid x:Name="TitleBarArea" Grid.Row="0" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal" Spacing="14" Margin="14,0,0,0" VerticalAlignment="Center">
-                <TextBlock Text="Dualis" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource Fg0}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Image x:Name="TitleIcon" Width="20" Height="20" VerticalAlignment="Center" />
+                    <TextBlock Text="Dualis" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource Fg0}" />
+                </StackPanel>
                 <Button x:Name="ConnectButton" Content="Connect   Ctrl+K" Click="ConnectButton_Click" Style="{StaticResource AccentButtonStyle}"
                         FontSize="12" Padding="12,3" IsTabStop="False" />
                 <Button x:Name="ToolsButton" Content="Tools" FontSize="12" Padding="12,3" IsTabStop="False">

@@ -19,6 +19,9 @@ param(
     # With -Press: take the button of that name in the left or the right half of the window (the two navigations
     # hold the same names). Without it the first one found is pressed.
     [ValidateSet("", "left", "right")] [string]$PressSide = "",
+    # When more than one Dualis runs (the installed one beside a test build): the process to look at. Without it the
+    # copy started from the build folder is preferred, so a test never types into the owner's own window.
+    [int]$ProcessId = 0,
     [int]$Rows = 12
 )
 
@@ -43,7 +46,8 @@ public static class DualisWin32 {
 }
 "@
 
-$process = Get-Process Dualis -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$process = Get-Process Dualis -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and (-not $ProcessId -or $_.Id -eq $ProcessId) } |
+    Sort-Object { $_.Path -notlike "*\bin\x64\*" } | Select-Object -First 1
 if (-not $process) { Write-Error "Dualis is not running."; exit 1 }
 # The process may own several windows (the F3 viewer); the main one is titled exactly "Dualis".
 $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,
