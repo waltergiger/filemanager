@@ -13,6 +13,9 @@ param(
     [switch]$DragShift,
     # Presses a button by its label through UI Automation (no mouse), after the report.
     [string]$Press = "",
+    # With -Press: take the button of that name in the left or the right half of the window (the two navigations
+    # hold the same names). Without it the first one found is pressed.
+    [ValidateSet("", "left", "right")] [string]$PressSide = "",
     [int]$Rows = 12
 )
 
@@ -164,7 +167,8 @@ $buttons = @(Find-All $root ([System.Windows.Automation.ControlType]::Button) | 
 if ($buttons.Count) { "job buttons: " + ($buttons -join ", ") }
 if ($Press) {
     # In the main window first, then in the app's other windows (find, synchronize).
-    $button = $windows | ForEach-Object { Find-All $_ ([System.Windows.Automation.ControlType]::Button); Find-All $_ ([System.Windows.Automation.ControlType]::MenuItem) } | Where-Object { $_.Current.Name -eq $Press } | Select-Object -First 1
+    $button = $windows | ForEach-Object { Find-All $_ ([System.Windows.Automation.ControlType]::Button); Find-All $_ ([System.Windows.Automation.ControlType]::MenuItem) } | Where-Object { $_.Current.Name -eq $Press } |
+        Where-Object { -not $PressSide -or (($_.Current.BoundingRectangle.X -lt $middle) -eq ($PressSide -eq "left")) } | Select-Object -First 1
     if ($button) { $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "pressed: $Press" } else { "no button named $Press" }
 }
 $menu = @(Find-All $root ([System.Windows.Automation.ControlType]::MenuItem) | ForEach-Object { $_.Current.Name + $(if (-not $_.Current.IsEnabled) { " (off)" } else { "" }) })

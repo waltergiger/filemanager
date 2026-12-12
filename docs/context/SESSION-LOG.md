@@ -349,3 +349,10 @@
 - A password was pasted into the chat by mistake. It was not used; the owner was told to change it and to type passwords only at the terminal prompt or in the app.
 - The owner then signed in themself in the app with the password: connected, volume opened, folders listed, F3 showed a file. That is the first successful SFTP session of the Windows build.
 - Still open for SFTP on Windows: key sign-in through Dualis, all writing, the test suite. **Pending: Mac check** of `core/Package.swift` (Windows branch only).
+
+## 2026-12-12 — SFTP on Windows: write test through the owner's session (Windows session)
+- The test key stayed ineffective on the server, so the owner allowed the write test through the volume they were signed in to in the running app. The password was never seen or used by the session; the app used its stored credential.
+- Driven by keyboard through `inspect-window.ps1` (new `-PressSide left|right` to pick a navigation entry on one side). Before each delete the script checked the pane's path, the row under the cursor and the title of the sheet, and would have stopped otherwise.
+- Result: mkdir, upload, rename, download (byte-identical), delete file, delete folder all work over SFTP on Windows; the server was left as found.
+- The app has no "go to path" field; reaching `/tmp` meant going to the volume root and typing the name. Worth adding (the Mac's clickable path line covers part of it).
+- **Pending: Mac check** of `core/Package.swift` (Windows branch only).
