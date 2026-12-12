@@ -61,6 +61,9 @@ public actor VolumeManager {
         }
         monitor.start(queue: DispatchQueue(label: "dualis.reachability"))
         self.monitor = monitor
+        #elseif os(Windows)
+        guard watchNetwork else { return }
+        WindowsNetworkWatch.start { [weak self] in Task { await self?.retryAll() } }
         #endif
     }
 

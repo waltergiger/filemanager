@@ -32,6 +32,36 @@ public enum WinPath {
         return "\\\\?\\" + (trimmed.count == 2 ? trimmed + "\\" : trimmed)
     }
 
+    /// The server's name when the path names a server alone ("/\server"), whose content is its list of shares.
+    static func server(_ path: String) -> String? {
+        let trimmed = path.drop { $0 == "/" }.replacingOccurrences(of: "/", with: "\\")
+        guard trimmed.hasPrefix("\\\\") else { return nil }
+        let rest = trimmed.dropFirst(2).drop(while: { $0 == "\\" })
+        let name = rest.prefix { $0 != "\\" }
+        guard !name.isEmpty, rest.dropFirst(name.count).allSatisfy({ $0 == "\\" }) else { return nil }
+        return String(name)
+    }
+
+    /// The disk shares a server offers to this user. Administrative shares (C$, IPC$) and printers are left out.
+    static func shares(_ server: String) throws -> [String] {
+        var buffer: LPBYTE?
+        var read: DWORD = 0, total: DWORD = 0
+        // Level 1: name and type. -1: let the system choose the buffer size.
+        let status = ("\\\\" + server).withCString(encodedAs: UTF16.self) {
+            NetShareEnum(UnsafeMutablePointer(mutating: $0), 1, &buffer, DWORD.max, &read, &total, nil)
+        }
+        defer { if let buffer { NetApiBufferFree(buffer) } }
+        // 234: more entries than fit; what was read is still good.
+        guard status == 0 || status == 234, let buffer else { throw error(status) }
+        return buffer.withMemoryRebound(to: SHARE_INFO_1.self, capacity: Int(read)) { list in
+            (0..<Int(read)).compactMap { index -> String? in
+                // Type 0 is a plain disk share; special ones carry extra bits.
+                guard list[index].shi1_type == 0, let name = list[index].shi1_netname else { return nil }
+                return String(decodingCString: name, as: UTF16.self)
+            }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+    }
+
     static func required(_ path: String) throws -> String {
         guard let native = try native(path) else { throw VFSError.unsupported }
         return native
@@ -126,6 +156,7 @@ public struct LocalProvider: FileProvider {
     }
 
     public func stat(_ path: String) async throws -> Entry {
+        if let server = WinPath.server(path) { return Entry(name: server, kind: .directory) }
         guard let native = try WinPath.native(path) else { return Entry(name: "/", kind: .directory) }
         guard let data = WinPath.attributes(path) else { throw WinPath.error() }
         let name = String(native.split(separator: "\\").last ?? "")
@@ -265,6 +296,10 @@ enum BulkLister {
     /// FindFirstFileEx with the basic info level and large fetch returns name, attributes, size and time for many
     /// entries per system call and skips the 8.3 short names.
     static func list(_ path: String, onBatch: ([Entry]) -> Bool) throws {
+        if let server = WinPath.server(path) {
+            _ = onBatch(try WinPath.shares(server).map { Entry(name: $0, kind: .directory) })
+            return
+        }
         guard let native = try WinPath.native(path) else {
             _ = onBatch(WinPath.drives().map { Entry(name: $0, kind: .directory) })
             return

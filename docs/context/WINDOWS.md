@@ -70,7 +70,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 
 **Open points found:**
 - `Entry` has no Windows attributes. `mode` only carries read-only; hidden and system files are not marked (`isHidden` is still "name starts with a dot"). Needs a field in `Entry` and in the wire format.
-- Listing `/\\server` (the shares of a server) is not implemented; `/\\server/share/...` is.
+- Listing `/\\server` (the shares of a server): done on 2026-12-12 with `NetShareEnum`.
 - Recycle Bin: `SHFileOperationW` cannot take long paths (refused with "not supported" above 259 characters and for UNC) and deletes for good on drives without a bin. `IFileOperation` with `FOFX_RECYCLEONDELETE` is the proper call.
 - Plugins: done on 2026-12-12 (`ProviderPlugin/PluginAccess+Windows.swift`): owner and access rules are read; only the user, SYSTEM and Administrators may be able to change the plugin's folder and program.
 - A Windows build rewrites the tracked `core/Package.resolved` (Mac-only packages drop out). Restore it before committing: `git checkout core/Package.resolved`.
@@ -84,7 +84,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 | `Entry` attributes (hidden, system, read-only) | 1 | touches the wire format and the Mac app's Attr column |
 | Recycle Bin through `IFileOperation`, share listing | 1–2 | COM from Swift, or a small C shim |
 | Plugin ACL check, plugin tests | done 2026-12-12 | |
-| Network-change monitor | 0.5 | `NotifyIpInterfaceChange` |
+| Network-change monitor | done 2026-12-12 | `NotifyAddrChange`; not tried with a real change |
 | Named pipe for `dualisctl` ↔ running app | done 2026-12-12 | `RPC/NamedPipe+Windows.swift`; `dualisd` listens unless `--no-socket` |
 | Tests portable (paths, links) | 1 | |
 | rclone | 0.5 | builds, needs a run |

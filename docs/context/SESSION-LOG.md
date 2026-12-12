@@ -392,3 +392,9 @@
 - `RPC/NamedPipe+Windows.swift`: `PipeChannel` gives a pipe end a descriptor number above 0x40000000 so `RPCPeer` and `Descriptor` stay as they are. Overlapped reads and writes, because a synchronous handle would make a blocked read hold up every write. Found by the tests: after `close` the reader thread asked again with the old number, which reached the C runtime and ended the process; numbers of this table now never reach it. Events are closed in `deinit`, not in `close`.
 - Tests: Windows branches in `PluginTests`, `RPCTests`, `HeadlessEndToEndTests` (products folder beside the test runner, `.exe`, temp folder, `sort.exe` as the program that never answers, `icacls` for "others may change it"). The Mac branches are the old code.
 - The screen was still locked; nothing in the app window was tried.
+
+## 2026-12-12 — Core on Windows: share listing, network watch (Windows session)
+- `WinPath.server` / `WinPath.shares` in `LocalProvider+Windows.swift`; `Volumes/NetworkWatch+Windows.swift` (a thread blocked in `NotifyAddrChange`). Both libraries (netapi32, iphlpapi) link without a change to the manifest.
+- Mistake to remember: `dualisctl --standalone` without `DUALIS_HOME` uses the owner's real profile; the core in it signed in to the owner's saved SFTP volume as the app does at every start. Nothing was changed there, but test runs of `dualisctl` must set a scratch `DUALIS_HOME`.
+- Seen on the way: Citadel writes an info line to standard error when an SFTP connection opens; in `dualisctl` that shows up between the output. Not changed.
+- `IFileOperation` for the Recycle Bin was left: it needs COM (a C shim target) and whether it takes long paths without a long-path-aware manifest is not certain.
