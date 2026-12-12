@@ -243,13 +243,13 @@ public sealed partial class MainWindow : Window
     }
 
     private static List<PaneTab> Tabs(SavedPane? saved) =>
-        saved?.Tabs?.Where(t => !string.IsNullOrEmpty(t.Path)).Select(t => new PaneTab { Volume = t.Volume ?? "local", Path = t.Path, Pinned = t.Pinned }).ToList() ?? [];
+        saved?.Tabs?.Where(t => !string.IsNullOrEmpty(t.Path)).Select(t => new PaneTab { Volume = t.Volume ?? "local", Path = t.Path, Pinned = t.Pinned, Name = t.Title }).ToList() ?? [];
 
     /// Only pinned tabs are permanent; the active tab is kept too so the pane reopens where it was (as on the Mac).
     private static SavedPane Saved(PaneView pane)
     {
         var kept = pane.Tabs.Select((tab, i) => (tab, i)).Where(x => x.tab.Pinned || x.i == pane.CurrentTab).ToList();
-        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab), pane.SortKey, pane.SortDescending, [.. pane.HiddenColumns]);
+        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume, x.tab.Name)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab), pane.SortKey, pane.SortDescending, [.. pane.HiddenColumns]);
     }
 
     // True until the saved session has been applied: nothing may be written over it before it was read.
@@ -736,6 +736,7 @@ public sealed partial class MainWindow : Window
 
     private void ToolTerminal_Click(object sender, RoutedEventArgs e) => OpenTerminal(active);
     private void ToolAbout_Click(object sender, RoutedEventArgs e) => _ = Sheet(ShowAbout);
+    private void ToolRenameTab_Click(object sender, RoutedEventArgs e) => _ = Sheet(() => active.RenameCurrentTab());
 
     private void FKey_Click(object sender, RoutedEventArgs e)
     {

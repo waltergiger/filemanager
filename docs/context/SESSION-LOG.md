@@ -454,3 +454,8 @@
 - Mac app: Rename Tab… (tab menu, File menu), star on named tabs, legend "* Custom Name" above the theme switch, pane navigation goes through the new rule.
 - Checked in the app on scratch folders: a pinned tab named in the session file shows with pin and star; Enter on a folder in it opens a second tab and the pinned one stays; File › Rename Tab… names the new tab and the star appears; the legend is visible. Not checked: the tab's own right-click menu, clearing a name, navigating a pinned tab from the navigation or path bar (same code path), light mode.
 - **For the Windows session:** `core/` changed only in `PaneCore` (pure Swift, no platform code); the Windows app keeps its own session and has neither feature yet.
+
+## 2026-12-12 — Windows app: tab names, pinned tabs keep their folder, star legend (Windows session)
+- Owner: check the server for features already on the Mac, then build them. One new Mac commit (20857f1): own tab names, the star legend, pinned tabs keep their folder. `core/` changed only in `PaneCore`; its tests pass on Windows.
+- Windows: `PaneTab.Name`, `SavedTab.Title`, the rule sits in `PaneView.Navigate` (the one place every change of folder passes), `RenameTab` as a sheet. The legend is at the bottom of the left navigation: the Mac has it above the theme switch, which on Windows lives in the title bar.
+- **Trouble with two copies running:** the owner's installed Dualis was running again, and the session file written for the test was overwritten by it before the test build read it. Hence `AppFiles`: `DUALIS_HOME` now moves the app's own files too. Tests no longer need to save and restore the owner's settings.

@@ -132,6 +132,12 @@ public sealed partial class PaneView : UserControl
         rows = listed;
         foreach (var row in rows) row.Layout = columns;
         ShowCut();
+        // A pinned tab always shows the folder it was pinned on: going anywhere else opens a tab right beside it (D52).
+        if (tabs[current].Pinned && (tabs[current].Path != target || tabs[current].Volume != on))
+        {
+            tabs.Insert(current + 1, new PaneTab());
+            current++;
+        }
         tabs[current].Path = target;
         tabs[current].Volume = on;
         tabs[current].VolumeName = on == "local" ? null : VolumeName?.Invoke(on);
@@ -469,6 +475,38 @@ public sealed partial class PaneView : UserControl
 
     public void CycleTab(int step) => SwitchTab((current + step + tabs.Count) % tabs.Count);
 
+    /// Gives a tab a label of the user's own; an empty one brings the folder's name back.
+    public async Task RenameTab(int index)
+    {
+        if (index < 0 || index >= tabs.Count) return;
+        var tab = tabs[index];
+        var box = new TextBox { Text = tab.Name ?? tab.Title, PlaceholderText = "empty = the folder's name", IsSpellCheckEnabled = false };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "TabNameBox");
+        box.Loaded += (_, _) => box.SelectAll();
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Rename tab",
+            Content = box,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = ActualTheme,
+        };
+        var answer = await dialog.ShowAsync();
+        if (answer == ContentDialogResult.Primary && tabs.Contains(tab))
+        {
+            var name = box.Text.Trim();
+            // The folder's own name typed back is no label either.
+            tab.Name = name.Length == 0 || name == tab.Title ? null : name;
+            ShowTabs();
+            Navigated?.Invoke(this);
+        }
+        FocusCursor();
+    }
+
+    public Task RenameCurrentTab() => RenameTab(current);
+
     private void TogglePin(int index)
     {
         tabs[index].Pinned = !tabs[index].Pinned;
@@ -495,7 +533,7 @@ public sealed partial class PaneView : UserControl
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pin, "Pinned tab");
                 parts.Children.Add(pin);
             }
-            var title = new TextBlock { Text = tab.Title, FontSize = 12, Foreground = Themed(isCurrent ? "Fg0" : "Fg2"), VerticalAlignment = VerticalAlignment.Center };
+            var title = new TextBlock { Text = tab.Shown, FontSize = 12, Foreground = Themed(isCurrent ? "Fg0" : "Fg2"), VerticalAlignment = VerticalAlignment.Center };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(title, (isCurrent ? "TabActive" : "Tab") + (tab.Pinned ? "Pinned" : ""));
             parts.Children.Add(title);
             var close = new TextBlock { Text = "\u2715", FontSize = 10, Foreground = Themed("Dim"), VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
@@ -523,6 +561,9 @@ public sealed partial class PaneView : UserControl
             pinItem.Click += (_, _) => TogglePin(index);
             var closeItem = new MenuFlyoutItem { Text = "Close Tab", IsEnabled = closable };
             closeItem.Click += (_, _) => CloseTab(index);
+            var nameItem = new MenuFlyoutItem { Text = "Rename Tab…" };
+            nameItem.Click += (_, _) => _ = RenameTab(index);
+            menu.Items.Add(nameItem);
             menu.Items.Add(pinItem);
             menu.Items.Add(closeItem);
             chip.ContextFlyout = menu;
@@ -597,7 +638,7 @@ public sealed partial class PaneView : UserControl
         if (from == source.current) moved.Cursor = (source.FileList.SelectedItem as FileRow)?.Name;
         if (source.tabs.Count == 1)
         {
-            moved = new PaneTab { Volume = moved.Volume, Path = moved.Path, Cursor = moved.Cursor, VolumeName = moved.VolumeName };
+            moved = new PaneTab { Volume = moved.Volume, Path = moved.Path, Cursor = moved.Cursor, VolumeName = moved.VolumeName, Name = moved.Name };
         }
         else
         {

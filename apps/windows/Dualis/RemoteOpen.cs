@@ -7,7 +7,7 @@ namespace Dualis;
 public sealed partial class MainWindow
 {
     private static readonly string OpenCache =
-        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dualis", "Open");
+        System.IO.Path.Combine(AppFiles.Cache, "Open");
 
     // Types Windows runs on a double click. A copy fetched from a server must not start as a program just because
     // someone pressed Enter on it; such a file has to be copied to this PC on purpose first.

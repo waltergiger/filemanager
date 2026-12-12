@@ -5,6 +5,18 @@ using Windows.UI.ViewManagement;
 
 namespace Dualis;
 
+/// Where this front end keeps its own files. `DUALIS_HOME` moves them together with the core's, so a second copy
+/// started for a test never reads or writes the files of the copy the user works with.
+public static class AppFiles
+{
+    private static readonly string? Moved = Environment.GetEnvironmentVariable("DUALIS_HOME") is { Length: > 0 } home ? home : null;
+
+    public static string Folder { get; } = Moved ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis");
+
+    /// Throwaway files (copies fetched for opening).
+    public static string Cache { get; } = Moved is not null ? Path.Combine(Moved, "cache-app") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dualis");
+}
+
 /// What the user has chosen for this front end, kept in `%APPDATA%\Dualis\windows-settings.json`. No secrets here.
 public sealed class AppSettings
 {
@@ -33,7 +45,7 @@ public sealed class AppSettings
     public static Microsoft.UI.Xaml.GridLength SizeWidth => Pixels(80);
     public static Microsoft.UI.Xaml.GridLength ModifiedWidth => Pixels(140);
 
-    private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis", "windows-settings.json");
+    private static readonly string File = Path.Combine(AppFiles.Folder, "windows-settings.json");
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public static async Task Load()

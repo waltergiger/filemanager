@@ -16,7 +16,7 @@ public static class ServerHistory
     public const int RecentLimit = 5;
 
     private static readonly string Store = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis", "windows-servers.json");
+        AppFiles.Folder, "windows-servers.json");
 
     public static Task<List<SavedServer>> Load() => Task.Run(() =>
     {

@@ -4,9 +4,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     IsTabStop="True" UseSystemFocusVisuals="False" KeyDown="Nav_KeyDown" CharacterReceived="Nav_CharacterReceived"
     GotFocus="Nav_GotFocus" LostFocus="Nav_LostFocus">
-    <Border Background="{ThemeResource Bg1}">
+    <Grid Background="{ThemeResource Bg1}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
             <StackPanel x:Name="Rows" Padding="6,4,6,8" />
         </ScrollViewer>
-    </Border>
+        <!-- What the star behind a volume's or a tab's name means; shown in the left navigation only, as on the Mac. -->
+        <TextBlock x:Name="Legend" Grid.Row="1" Text="* Custom Name" FontSize="11" Foreground="{ThemeResource Dim}" Margin="16,4,8,8"
+                   Visibility="Collapsed" AutomationProperties.AutomationId="StarLegend" />
+    </Grid>
 </UserControl>

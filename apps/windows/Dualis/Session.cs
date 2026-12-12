@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Dualis;
 
-public sealed record SavedTab(string Path, bool Pinned, string? Volume = null);
+public sealed record SavedTab(string Path, bool Pinned, string? Volume = null, string? Title = null);
 public sealed record SavedPane(List<SavedTab> Tabs, int Active, string? Sort = null, bool SortDescending = false, List<string>? HiddenColumns = null);
 /// Where the window was, in physical pixels, and the widths the dividers were dragged to (navigations in layout
 /// units, the pane split as the left pane's share).
@@ -12,7 +12,7 @@ public sealed record SavedWindow(int X, int Y, int Width, int Height, bool Maxim
 public sealed record Session(SavedPane? Left, SavedPane? Right, bool ActiveRight, List<string>? LeftTree = null, List<string>? RightTree = null, SavedWindow? Window = null)
 {
     private static readonly string File = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dualis", "windows-session.json");
+        AppFiles.Folder, "windows-session.json");
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public static Task<Session?> Load() => Task.Run(() =>

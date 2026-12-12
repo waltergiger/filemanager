@@ -16,6 +16,9 @@ public sealed record VolumeInfo(string Id, string Name, string Protocol, string 
 {
     public bool IsOnline => State == "online";
 
+    /// A name the user gave: one that differs from the server's own, which is what a volume is called otherwise.
+    public bool HasCustomName => Uri.TryCreate(Url, UriKind.Absolute, out var uri) && uri.Host.Length > 0 && !string.Equals(Name, uri.Host, StringComparison.OrdinalIgnoreCase);
+
     public static VolumeInfo From(JsonElement v)
     {
         string Text(string key) => v.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
@@ -28,6 +31,12 @@ public sealed record VolumeInfo(string Id, string Name, string Protocol, string 
 /// A click opens the place in its own pane, and the place the pane is in carries a blue bar.
 public sealed partial class NavigationView : UserControl
 {
+    public bool ShowsLegend
+    {
+        get => Legend.Visibility == Visibility.Visible;
+        set => Legend.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// A level of the tree shows at most this many folders; a folder with thousands must not stall the window.
     private const int LevelLimit = 150;
 
@@ -201,7 +210,7 @@ public sealed partial class NavigationView : UserControl
         {
             foreach (var volume in volumes)
             {
-                Rows.Children.Add(Row(volume.Name, volume.Protocol, volume.IsOnline && IsHere(volume.Id, "/"), volume.State,
+                Rows.Children.Add(Row(volume.Name + (volume.HasCustomName ? " *" : ""), volume.Protocol, volume.IsOnline && IsHere(volume.Id, "/"), volume.State,
                               () => { if (volume.IsOnline) Open?.Invoke(volume.Id, "/", OpenIn.Own); else Retry?.Invoke(volume); },
                               volume.Url + (volume.Detail is null ? "" : "\n" + volume.Detail), 0, volume.IsOnline ? (volume.Id, "/") : null,
                               menu =>
