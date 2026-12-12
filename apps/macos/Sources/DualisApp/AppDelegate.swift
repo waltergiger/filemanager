@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         menu("File", [
             item("New Tab", #selector(newTab), "t"), item("Close Tab", #selector(closeTab), "w"),
-            item("Pin or Unpin Tab", #selector(togglePin), "p", [.command, .option]), .separator(),
+            item("Pin or Unpin Tab", #selector(togglePin), "p", [.command, .option]), item("Rename Tab…", #selector(renameTab), ""), .separator(),
             item("Open Terminal Here", #selector(terminalHere), "t", [.command, .option]),
             item("Connect to Server…", #selector(connect), "k"),
         ])
@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func newTab() { main.activePane.newTab() }
     @objc private func closeTab() { main.activePane.closeTab() }
     @objc private func togglePin() { main.activePane.togglePin() }
+    @objc private func renameTab() { main.activePane.renameTab() }
     @objc private func terminalHere() { main.activePane.openTerminal() }
     @objc private func connect() { main.showConnect() }
     @objc private func findFiles() { main.showFind() }

@@ -141,6 +141,7 @@ final class TabBarView: ColorView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
     var onTogglePin: ((Int) -> Void)?
+    var onRename: ((Int) -> Void)?
     var onNew: (() -> Void)?
     var titleForVolume: ((String) -> String?)?
 
@@ -234,9 +235,12 @@ final class TabBarView: ColorView {
         items = []
         for (i, tab) in pane.tabs.enumerated() {
             let name = tab.path == "/" ? (tab.volume == "local" ? "/" : titleForVolume?(tab.volume) ?? "/") : (tab.path as NSString).lastPathComponent
-            let b = TabItemView(title: name, index: i, active: i == pane.active, pinned: tab.pinned, closable: pane.canClose(i), bar: self)
-            b.toolTip = tab.path
+            let b = TabItemView(title: tab.title.map { $0 + " *" } ?? name, index: i, active: i == pane.active, pinned: tab.pinned, closable: pane.canClose(i), bar: self)
+            b.toolTip = tab.hasCustomTitle ? "\(tab.path)\n* name of your own" : tab.path
             let menu = NSMenu()
+            let rename = menu.addItem(withTitle: "Rename Tab…", action: #selector(rename(_:)), keyEquivalent: "")
+            rename.target = self
+            rename.tag = i
             let pin = menu.addItem(withTitle: tab.pinned ? "Unpin Tab" : "Pin Tab Permanently", action: #selector(togglePin(_:)), keyEquivalent: "")
             pin.target = self
             pin.tag = i
@@ -260,6 +264,7 @@ final class TabBarView: ColorView {
 
     fileprivate func selectTab(_ index: Int) { onSelect?(index) }
     fileprivate func closeTab(_ index: Int) { onClose?(index) }
+    @objc private func rename(_ sender: NSMenuItem) { onRename?(sender.tag) }
     @objc private func togglePin(_ sender: NSMenuItem) { onTogglePin?(sender.tag) }
     @objc private func close(_ sender: NSMenuItem) { onClose?(sender.tag) }
     @objc private func newTab() { onNew?() }

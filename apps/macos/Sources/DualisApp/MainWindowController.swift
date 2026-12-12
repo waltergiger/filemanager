@@ -66,6 +66,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         let footLine = ColorView(Palette.line)
         leftBox.addSubview(footLine)
         leftBox.addSubview(themeToggle)
+        // Explains the star that volumes and tabs with a name of the user's own carry.
+        let legend = NSTextField(labelWithString: "* Custom Name")
+        legend.font = Fonts.ui(delta: -1.5)
+        legend.textColor = Palette.dim
+        legend.translatesAutoresizingMaskIntoConstraints = false
+        leftBox.addSubview(legend)
         rightBox.addSubview(sidebars[1])
 
         // Each navigation and its pane form one block under a shared bar; the bar of the active block is lit, and
@@ -162,7 +168,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             leftGroup.heightAnchor.constraint(equalTo: row.heightAnchor), rightGroup.heightAnchor.constraint(equalTo: row.heightAnchor),
             gutter.heightAnchor.constraint(equalTo: row.heightAnchor),
             sidebars[0].topAnchor.constraint(equalTo: leftBox.topAnchor), sidebars[0].bottomAnchor.constraint(equalTo: footLine.topAnchor),
-            footLine.heightAnchor.constraint(equalToConstant: 1), footLine.bottomAnchor.constraint(equalTo: themeToggle.topAnchor),
+            footLine.heightAnchor.constraint(equalToConstant: 1), footLine.bottomAnchor.constraint(equalTo: legend.topAnchor, constant: -5),
+            legend.bottomAnchor.constraint(equalTo: themeToggle.topAnchor, constant: -1),
+            legend.leadingAnchor.constraint(equalTo: leftBox.leadingAnchor, constant: 10), legend.trailingAnchor.constraint(lessThanOrEqualTo: leftBox.trailingAnchor, constant: -6),
             footLine.leadingAnchor.constraint(equalTo: leftBox.leadingAnchor), footLine.trailingAnchor.constraint(equalTo: leftBox.trailingAnchor),
             themeToggle.bottomAnchor.constraint(equalTo: leftBox.bottomAnchor),
             themeToggle.leadingAnchor.constraint(equalTo: leftBox.leadingAnchor), themeToggle.trailingAnchor.constraint(equalTo: leftBox.trailingAnchor),

@@ -448,3 +448,9 @@
 ## 2026-12-12 — Windows app: icon in the title bar and About (Windows session)
 - Owner asked for the icon. The `.ico` was already wired for Windows itself; missing was the picture inside the window.
 - **Mistake in this session:** the owner's installed Dualis was running while the test build was started, and `inspect-window.ps1` took the first Dualis it found: it opened Tools, About in the owner's window. Nothing else was touched there. The script now prefers the build-folder copy; closing the test build is done by process, not by keys.
+
+## 2026-12-12 — Mac app: own tab names, pinned tabs keep their folder (Mac session)
+- Core (`PaneCore/Settings.swift`): `TabSession.title` (optional, old sessions load unchanged), `setTitle`, `PaneSession.navigate(toVolume:path:)` — leaving a pinned tab opens a tab beside it. 7 new tests, 132 pass.
+- Mac app: Rename Tab… (tab menu, File menu), star on named tabs, legend "* Custom Name" above the theme switch, pane navigation goes through the new rule.
+- Checked in the app on scratch folders: a pinned tab named in the session file shows with pin and star; Enter on a folder in it opens a second tab and the pinned one stays; File › Rename Tab… names the new tab and the star appears; the legend is visible. Not checked: the tab's own right-click menu, clearing a name, navigating a pinned tab from the navigation or path bar (same code path), light mode.
+- **For the Windows session:** `core/` changed only in `PaneCore` (pure Swift, no platform code); the Windows app keeps its own session and has neither feature yet.

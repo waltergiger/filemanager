@@ -269,6 +269,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         tabBar.onSelect = { [weak self] in self?.selectTab($0) }
         tabBar.onClose = { [weak self] in self?.closeTab($0) }
         tabBar.onTogglePin = { [weak self] in self?.togglePin($0) }
+        tabBar.onRename = { [weak self] in self?.renameTab($0) }
         tabBar.onNew = { [weak self] in self?.newTab() }
         tabBar.onDropTab = { [weak self] source, index, slot in
             guard let self else { return }
@@ -310,8 +311,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     func navigate(to target: VFSPath, select name: String? = nil) {
-        session.tabs[session.active].volume = target.volume
-        session.tabs[session.active].path = target.path
+        session.navigate(toVolume: target.volume, path: target.path)
         marked.removeAll()
         tabBar.render(session)
         host?.paneSessionChanged()
@@ -478,6 +478,31 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         session.close(i)
         selectTab(session.active)
+    }
+
+    func renameTab(_ index: Int? = nil) {
+        let i = index ?? session.active
+        guard session.tabs.indices.contains(i), let window = view.window else { return }
+        let tab = session.tabs[i]
+        let alert = NSAlert()
+        alert.messageText = "Name for this tab"
+        alert.informativeText = "\(tab.path)\nA name of your own is marked with *. Leave the field empty to show the folder's name again."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = (tab.path as NSString).lastPathComponent
+        field.stringValue = tab.title ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            defer { self.view.window?.makeFirstResponder(self.table) }
+            // The tabs may have changed while the sheet was open; only the same tab is renamed.
+            guard response == .alertFirstButtonReturn, self.session.tabs.indices.contains(i), self.session.tabs[i] == tab else { return }
+            self.session.tabs[i].setTitle(field.stringValue)
+            self.tabBar.render(self.session)
+            self.host?.paneSessionChanged()
+        }
     }
 
     func togglePin(_ index: Int? = nil) {

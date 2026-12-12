@@ -59,11 +59,22 @@ public struct TabSession: Codable, Equatable, Sendable {
     public var volume: String
     public var path: String
     public var pinned: Bool
+    /// A label of the user's own; nil shows the folder's name.
+    public var title: String?
 
-    public init(volume: String = "local", path: String, pinned: Bool = false) {
+    public init(volume: String = "local", path: String, pinned: Bool = false, title: String? = nil) {
         self.volume = volume
         self.path = path
         self.pinned = pinned
+        self.title = title
+    }
+
+    public var hasCustomTitle: Bool { title != nil }
+
+    /// Empty or blank text removes the label again.
+    public mutating func setTitle(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        title = trimmed.isEmpty ? nil : trimmed
     }
 
     // Sessions written before network volumes existed have no volume key.
@@ -72,6 +83,7 @@ public struct TabSession: Codable, Equatable, Sendable {
         volume = try c.decodeIfPresent(String.self, forKey: .volume) ?? "local"
         path = try c.decode(String.self, forKey: .path)
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        title = try c.decodeIfPresent(String.self, forKey: .title)
     }
 }
 
@@ -82,6 +94,22 @@ public struct PaneSession: Codable, Equatable, Sendable {
     public init(tabs: [TabSession], active: Int = 0) {
         self.tabs = tabs
         self.active = active
+    }
+
+    /// Shows another folder. A pinned tab always keeps its folder, so leaving it opens a tab of its own right beside
+    /// it; any other tab simply moves on. Returns whether a tab was opened.
+    @discardableResult
+    public mutating func navigate(toVolume volume: String, path: String) -> Bool {
+        guard tabs.indices.contains(active) else { return false }
+        let here = tabs[active]
+        guard here.pinned, here.volume != volume || here.path != path else {
+            tabs[active].volume = volume
+            tabs[active].path = path
+            return false
+        }
+        tabs.insert(TabSession(volume: volume, path: path), at: active + 1)
+        active += 1
+        return true
     }
 
     /// ⌘W must never close a pinned tab, and a pane always keeps at least one tab.

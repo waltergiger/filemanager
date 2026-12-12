@@ -1,3 +1,4 @@
+import Foundation
 import DualisKit
 import PaneCore
 import Testing
@@ -112,5 +113,62 @@ import Testing
 
     @Test func noItemsNoLines() {
         #expect(TabFlow.rows(widths: [], available: 200, spacing: 4).isEmpty)
+    }
+}
+
+@Suite struct PinnedAndNamedTabsTests {
+    @Test func leavingAPinnedTabOpensATabBesideIt() {
+        var pane = PaneSession(tabs: [TabSession(path: "/a", pinned: true, title: "Work"), TabSession(path: "/z")], active: 0)
+        let opened1 = pane.navigate(toVolume: "local", path: "/a/sub")
+        #expect(opened1)
+        #expect(pane.tabs.map(\.path) == ["/a", "/a/sub", "/z"])
+        #expect(pane.active == 1)
+        #expect(pane.tabs[0].pinned && pane.tabs[0].title == "Work")
+        #expect(!pane.tabs[1].pinned && pane.tabs[1].title == nil)
+    }
+
+    @Test func theTabOpenedFromAPinnedOneMovesOnInPlace() {
+        var pane = PaneSession(tabs: [TabSession(path: "/a", pinned: true)], active: 0)
+        pane.navigate(toVolume: "local", path: "/a/sub")
+        let opened2 = pane.navigate(toVolume: "local", path: "/a/sub/deeper")
+        #expect(!opened2)
+        #expect(pane.tabs.map(\.path) == ["/a", "/a/sub/deeper"])
+    }
+
+    @Test func aPinnedTabShownAgainStaysAsItIs() {
+        var pane = PaneSession(tabs: [TabSession(path: "/a", pinned: true)], active: 0)
+        let opened3 = pane.navigate(toVolume: "local", path: "/a")
+        #expect(!opened3)
+        #expect(pane.tabs.count == 1)
+    }
+
+    @Test func anotherVolumeCountsAsLeaving() {
+        var pane = PaneSession(tabs: [TabSession(path: "/", pinned: true)], active: 0)
+        let opened4 = pane.navigate(toVolume: "nas", path: "/")
+        #expect(opened4)
+        #expect(pane.tabs.map(\.volume) == ["local", "nas"])
+    }
+
+    @Test func anUnpinnedTabKeepsItsOwnNameWhileMoving() {
+        var pane = PaneSession(tabs: [TabSession(path: "/a", title: "Inbox")], active: 0)
+        let opened5 = pane.navigate(toVolume: "local", path: "/b")
+        #expect(!opened5)
+        #expect(pane.tabs == [TabSession(path: "/b", title: "Inbox")])
+    }
+
+    @Test func blankNameRemovesTheLabel() {
+        var tab = TabSession(path: "/a")
+        tab.setTitle("  Projects ")
+        #expect(tab.title == "Projects" && tab.hasCustomTitle)
+        tab.setTitle("   ")
+        #expect(tab.title == nil && !tab.hasCustomTitle)
+    }
+
+    @Test func sessionsWithoutATitleStillLoad() throws {
+        let old = Data(#"{"tabs":[{"volume":"local","path":"/a","pinned":true}],"active":0}"#.utf8)
+        let pane = try JSONDecoder().decode(PaneSession.self, from: old)
+        #expect(pane.tabs == [TabSession(path: "/a", pinned: true)])
+        let named = try JSONDecoder().decode(PaneSession.self, from: JSONEncoder().encode(PaneSession(tabs: [TabSession(path: "/a", title: "X")])))
+        #expect(named.tabs[0].title == "X")
     }
 }
