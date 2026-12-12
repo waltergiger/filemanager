@@ -55,6 +55,9 @@ Copy-Item $products.FullName $out
 Copy-Item (Join-Path $products.DirectoryName "dualisctl.exe") $out
 $runtime = Split-Path (Get-Command swiftCore.dll -ErrorAction Stop).Source
 Get-ChildItem $runtime -Filter *.dll | Copy-Item -Destination $out
+# libcurl, libarchive and what they need (FTP, archives), when vcpkg has built them.
+$libraries = Join-Path $repo "apps\windows\vcpkg\vcpkg_installed\x64-windows\bin"
+if (Test-Path $libraries) { Copy-Item (Join-Path $libraries "*.dll") $out -Force }
 # The Swift runtime needs Microsoft's C runtime; a PC without Visual Studio or the redistributable does not have it.
 foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
     $source = Join-Path $env:WINDIR "System32\$dll"

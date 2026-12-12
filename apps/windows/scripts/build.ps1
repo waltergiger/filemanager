@@ -32,5 +32,8 @@ dotnet build $project -c $Configuration -p:Platform=x64 -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "The app did not build." }
 $app = Get-ChildItem (Join-Path $repo "apps\windows\Dualis\bin\x64\$Configuration") -Recurse -Filter Dualis.exe | Select-Object -First 1
 Copy-Item $daemon.FullName (Join-Path $app.DirectoryName "dualisd.exe") -Force
+# libcurl, libarchive and what they need (FTP, archives), when vcpkg has built them: the core loads them from its own folder.
+$libraries = Join-Path $repo "apps\windows\vcpkg\vcpkg_installed\x64-windows\bin"
+if (Test-Path $libraries) { Copy-Item (Join-Path $libraries "*.dll") $app.DirectoryName -Force }
 "Built $($app.FullName)"
 if ($Run) { Start-Process $app.FullName }

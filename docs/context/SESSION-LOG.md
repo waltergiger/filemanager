@@ -398,3 +398,11 @@
 - Mistake to remember: `dualisctl --standalone` without `DUALIS_HOME` uses the owner's real profile; the core in it signed in to the owner's saved SFTP volume as the app does at every start. Nothing was changed there, but test runs of `dualisctl` must set a scratch `DUALIS_HOME`.
 - Seen on the way: Citadel writes an info line to standard error when an SFTP connection opens; in `dualisctl` that shows up between the output. Not changed.
 - `IFileOperation` for the Recycle Bin was left: it needs COM (a C shim target) and whether it takes long paths without a long-path-aware manifest is not certain.
+
+## 2026-12-12 — Core on Windows: FTP and archives through vcpkg (Windows session)
+- The Visual Studio vcpkg only works with a manifest that names a baseline; `builtin-baseline` is the commit embedded in that vcpkg. Build took about ten minutes (curl with Schannel, libarchive without its default features to avoid OpenSSL).
+- Manifest: `vcpkg` is the folder if `include/curl/curl.h` exists there; header and library paths go in as unsafe flags, which is allowed for the root package. On Windows libcurl's import library is `libcurl`, libarchive's is `archive` as on the Mac.
+- C `long` is 32 bits on Windows: three places in the Swift providers needed an explicit conversion.
+- Archive shim on Windows: wide paths (`archive_read_open_filename_w`, `_wopen` with `_O_EXCL`), accepts the core's `/C:/…` form. Found by the zip test: a name with `ü` came out as U+0081, because zips written by Windows tools store names in the OEM code page without the UTF-8 mark; the shim now sets `hdrcharset` for zip to `CP<GetOEMCP()>`.
+- Windows' own `tar.exe` writes zips (`-a`) but has no `-s`; the hostile-names test is skipped there.
+- App: `PaneView` enters an archive as volume `archive:<core path of the file>`; the window names it by the file.

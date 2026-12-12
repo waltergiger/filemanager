@@ -100,8 +100,14 @@ struct M3EndToEnd {
         let (root, big) = try scratchTree()
         defer { try? FileManager.default.removeItem(at: root) }
         let zip = Process()
+        #if os(Windows)
+        // Windows has no zip tool; its bsdtar writes zip files when -a sees the name.
+        zip.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\tar.exe")
+        zip.arguments = ["-a", "-cf", "a.zip", "tree"]
+        #else
         zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         zip.arguments = ["-qr", "a.zip", "tree"]
+        #endif
         zip.currentDirectoryURL = root.appendingPathComponent("out")
         try zip.run()
         zip.waitUntilExit()

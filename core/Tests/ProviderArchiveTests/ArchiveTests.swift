@@ -16,6 +16,17 @@ private func run(_ tool: String, _ args: [String], in dir: URL) throws {
     #expect(p.terminationStatus == 0)
 }
 
+// Windows ships bsdtar, which also writes zip files (-a picks the format from the file name); there is no zip tool.
+#if os(Windows)
+private let tar = "C:\\Windows\\System32\\tar.exe"
+private let zipTool = (tar, ["-a", "-cf", "a.zip", "tree"])
+private let tarRewritesNames = false
+#else
+private let tarRewritesNames = true
+private let tar = "/usr/bin/tar"
+private let zipTool = ("/usr/bin/zip", ["-qr", "a.zip", "tree"])
+#endif
+
 struct ArchiveAsFolder {
     private let payload = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 13) })
 
@@ -57,22 +68,23 @@ struct ArchiveAsFolder {
     @Test func zip() async throws {
         let root = try makeTree()
         defer { try? FileManager.default.removeItem(at: root) }
-        try run("/usr/bin/zip", ["-qr", "a.zip", "tree"], in: root)
+        try run(zipTool.0, zipTool.1, in: root)
         try await check(root.appendingPathComponent("a.zip"))
     }
 
     @Test func compressedTar() async throws {
         let root = try makeTree()
         defer { try? FileManager.default.removeItem(at: root) }
-        try run("/usr/bin/tar", ["-czf", "a.tar.gz", "tree"], in: root)
+        try run(tar, ["-czf", "a.tar.gz", "tree"], in: root)
         try await check(root.appendingPathComponent("a.tar.gz"))
     }
 
-    @Test func hostileNamesStayInsideTheArchive() async throws {
+    // The tar that comes with Windows is built without the -s option this test makes its hostile names with.
+    @Test(.enabled(if: tarRewritesNames)) func hostileNamesStayInsideTheArchive() async throws {
         let root = try makeTree()
         defer { try? FileManager.default.removeItem(at: root) }
         // -P keeps the leading "/" and the ".." in the stored names, as a malicious archive would.
-        try run("/usr/bin/tar", ["-cPf", "evil.tar", "-s", "|tree/empty|../../escaped|", "-s", "|tree/big.bin|/abs/big.bin|", "tree/empty", "tree/big.bin", "tree/docs"], in: root)
+        try run(tar, ["-cPf", "evil.tar", "-s", "|tree/empty|../../escaped|", "-s", "|tree/big.bin|/abs/big.bin|", "tree/empty", "tree/big.bin", "tree/docs"], in: root)
         let p = ArchiveProvider(archivePath: root.appendingPathComponent("evil.tar").path)
         let names = Set(try await p.listAll("/").map(\.name))
         #expect(names == ["abs", "tree"])

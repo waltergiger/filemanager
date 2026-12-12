@@ -49,7 +49,8 @@ public sealed partial class MainWindow : Window
                 Nav(p).Follow(p.Volume, p.Path);
                 SaveSession();
             };
-            pane.VolumeName = id => volumes.FirstOrDefault(v => v.Id == id)?.Name;
+            // An open archive is shown by its file name.
+            pane.VolumeName = id => id.StartsWith(PaneView.ArchivePrefix, StringComparison.Ordinal) ? CorePath.LastComponent(id[PaneView.ArchivePrefix.Length..]) : volumes.FirstOrDefault(v => v.Id == id)?.Name;
             var nav = Nav(pane);
             nav.Open += (volume, path, where) =>
             {

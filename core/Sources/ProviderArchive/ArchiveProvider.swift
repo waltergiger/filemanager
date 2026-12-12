@@ -134,7 +134,7 @@ public actor ArchiveProvider: FileProvider {
                 guard dualis_arc_extract(archive, -1, dir.path) == 0 else { throw VFSError.io(EIO) }
                 unpackedAll = true
             } else {
-                guard dualis_arc_extract(archive, node.ordinal, file.path) == 0 else { throw VFSError.io(EIO) }
+                guard dualis_arc_extract(archive, CLong(node.ordinal), file.path) == 0 else { throw VFSError.io(EIO) }
                 unpacked.insert(node.ordinal)
             }
         }

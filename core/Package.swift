@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
 
 // Windows builds the core without the providers whose C libraries or Swift dependencies are not ported yet
@@ -9,8 +10,18 @@ let onWindows = true
 let onWindows = false
 #endif
 
-let notOnWindows: Set<String> = ["ProviderSMB", "CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderNFS",
-                                 "ProviderSMBTests", "ProviderFTPTests", "ProviderArchiveTests", "ProviderNFSTests"]
+// libcurl and libarchive are part of macOS. On Windows they come from vcpkg (apps/windows/vcpkg); FTP and archives
+// are built there once that folder holds them, and left out otherwise.
+let vcpkg: String? = {
+    guard onWindows else { return nil }
+    let folder = Context.packageDirectory + "/../apps/windows/vcpkg/vcpkg_installed/x64-windows"
+    return FileManager.default.fileExists(atPath: folder + "/include/curl/curl.h") ? folder : nil
+}()
+let fromVcpkg: Set<String> = ["CCurlShim", "ProviderFTP", "CArchiveShim", "ProviderArchive", "ProviderFTPTests", "ProviderArchiveTests"]
+
+let notOnWindows: Set<String> = Set(["ProviderSMB", "ProviderNFS", "ProviderSMBTests", "ProviderNFSTests"]).union(vcpkg == nil ? fromVcpkg : [])
+let vcpkgHeaders: [CSetting] = vcpkg.map { [.unsafeFlags(["-I", $0 + "/include"])] } ?? []
+let vcpkgLibraries: [LinkerSetting] = vcpkg.map { [.unsafeFlags(["-L", $0 + "/lib"])] } ?? []
 
 func available(_ names: [String]) -> [String] { onWindows ? names.filter { !notOnWindows.contains($0) } : names }
 func deps(_ names: [String]) -> [Target.Dependency] { available(names).map { .byName(name: $0) } }
@@ -35,9 +46,9 @@ let allTargets: [Target] = [
         dependencies: ["VFSCore", .product(name: "AMSMB2", package: "AMSMB2")],
         swiftSettings: [.swiftLanguageMode(.v5)]
     ),
-    .target(name: "CCurlShim", linkerSettings: [.linkedLibrary("curl")]),
+    .target(name: "CCurlShim", cSettings: vcpkgHeaders, linkerSettings: [.linkedLibrary(onWindows ? "libcurl" : "curl")] + vcpkgLibraries),
     .target(name: "ProviderFTP", dependencies: ["VFSCore", "CCurlShim"], swiftSettings: [.swiftLanguageMode(.v5)]),
-    .target(name: "CArchiveShim", linkerSettings: [.linkedLibrary("archive")]),
+    .target(name: "CArchiveShim", linkerSettings: [.linkedLibrary("archive")] + vcpkgLibraries),
     .target(name: "ProviderArchive", dependencies: ["VFSCore", "CArchiveShim"]),
     .target(name: "ProviderRclone", dependencies: ["VFSCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
     .target(name: "ProviderNFS", dependencies: ["VFSCore", .product(name: "CNFS", package: "CNFS")], swiftSettings: [.swiftLanguageMode(.v5)]),

@@ -175,7 +175,7 @@ public sealed class ConnectSheet
         switch (uri?.Scheme.ToLowerInvariant())
         {
             case null:
-                hint.Text = "https://server/path for WebDAV, sftp://server/path for SFTP. Paste the address your server gives you.";
+                hint.Text = "https://server/path for WebDAV, sftp://server/path for SFTP, ftps://server/path for FTP. Paste the address your server gives you.";
                 break;
             case "https" or "webdav" or "davs":
                 hint.Text = "WebDAV over HTTPS. The server's certificate must be one Windows trusts.";
@@ -185,6 +185,13 @@ public sealed class ConnectSheet
                 break;
             case "http" or "dav":
                 hint.Text = "WebDAV over plain HTTP: the password and all files travel unencrypted. Only for a network you trust.";
+                hint.Foreground = Themed("Mark");
+                break;
+            case "ftps" or "ftpes":
+                hint.Text = "FTP over TLS. Port 990 means TLS from the first byte, any other port switches to TLS after connecting.";
+                break;
+            case "ftp":
+                hint.Text = "Plain FTP: the password and all files travel unencrypted. Only for a network you trust; use ftps:// where the server offers it.";
                 hint.Foreground = Themed("Mark");
                 break;
             default:

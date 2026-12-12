@@ -104,8 +104,8 @@ private final class FTPConnection: @unchecked Sendable {
                                         req.upload_len = Int64(upload.count)
                                         req.has_upload = r.upload == nil ? 0 : 1
                                         req.append = r.append ? 1 : 0
-                                        req.connect_timeout = config.connectTimeout + 8
-                                        req.stall_timeout = config.stallTimeout
+                                        req.connect_timeout = CLong(config.connectTimeout + 8)
+                                        req.stall_timeout = CLong(config.stallTimeout)
                                         return dualis_ftp_perform(handle, &req)
                                     }
                                 }
@@ -117,7 +117,7 @@ private final class FTPConnection: @unchecked Sendable {
         }
         defer { dualis_ftp_res_free(&res) }
         let data = res.data.map { Data(bytes: $0, count: res.len) } ?? Data()
-        return Response(code: res.code, reply: res.response, data: data)
+        return Response(code: res.code, reply: Int(res.response), data: data)
     }
 }
 

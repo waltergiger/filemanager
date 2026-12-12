@@ -1,0 +1,9 @@
+{
+  "name": "dualis-core-libraries",
+  "version-string": "1",
+  "builtin-baseline": "6ade29bbd5a4c7e99439ec52adbc63c073953a57",
+  "dependencies": [
+    "curl",
+    { "name": "libarchive", "default-features": false, "features": ["bzip2", "lz4", "lzma", "zstd"] }
+  ]
+}

@@ -116,7 +116,7 @@ public sealed partial class PaneView : UserControl
             stale = reply.TryGetProperty("stale", out var flag) && flag.ValueKind == JsonValueKind.True;
             // Parsing and sorting a large folder stays off the UI thread.
             var (key, descending) = (sortKey, sortDescending);
-            (listed, hiddenLeftOut) = await Task.Run(() => Rows(reply, target, key, descending));
+            (listed, hiddenLeftOut) = await Task.Run(() => Rows(reply, target, key, descending, on.StartsWith(ArchivePrefix, StringComparison.Ordinal)));
         }
         catch (RpcException error)
         {
@@ -379,7 +379,7 @@ public sealed partial class PaneView : UserControl
         }
     }
 
-    private static (List<FileRow> Rows, int Hidden) Rows(JsonElement reply, string folder, string sortKey, bool sortDescending)
+    private static (List<FileRow> Rows, int Hidden) Rows(JsonElement reply, string folder, string sortKey, bool sortDescending, bool inArchive)
     {
         var rows = new List<FileRow>();
         var hidden = 0;
@@ -393,7 +393,8 @@ public sealed partial class PaneView : UserControl
             }
         }
         rows.Sort((a, b) => Compare(a, b, sortKey, sortDescending));
-        if (folder != CorePath.Root) rows.Insert(0, FileRow.Parent);
+        // The top of an archive still has a way out: back to the folder the archive file is in.
+        if (folder != CorePath.Root || inArchive) rows.Insert(0, FileRow.Parent);
         return (rows, hidden);
     }
 
@@ -627,12 +628,28 @@ public sealed partial class PaneView : UserControl
     {
         if (row.IsParent) GoUp();
         else if (row.IsDirectory) _ = Navigate(CorePath.Child(Path, row.Name), null);
+        // An archive on this PC opens like a folder (read-only); the core addresses its inside as a volume of its own.
+        else if (IsLocal && IsArchiveName(row.Name)) _ = Navigate(CorePath.Root, null, volume: ArchivePrefix + CorePath.Child(Path, row.Name));
         else Launch(row, edit: false);
     }
 
+    public const string ArchivePrefix = "archive:";
+    private static readonly string[] ArchiveEndings =
+        [".zip", ".jar", ".tar", ".tgz", ".tbz", ".tbz2", ".txz", ".7z", ".rar", ".iso", ".cpio", ".xar", ".cab", ".lha", ".lzh", ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"];
+
+    /// The same list as the core's `VFSPath.isArchiveName`.
+    private static bool IsArchiveName(string name) => ArchiveEndings.Any(e => name.Length > e.Length && name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+    /// The archive file on this PC the pane is inside of, or null.
+    private string? ArchiveFile => Volume.StartsWith(ArchivePrefix, StringComparison.Ordinal) ? Volume[ArchivePrefix.Length..] : null;
+
     private void GoUp()
     {
-        if (Path == CorePath.Root) return;
+        if (Path == CorePath.Root)
+        {
+            if (ArchiveFile is { } file) _ = Navigate(CorePath.Parent(file), CorePath.LastComponent(file), volume: "local");
+            return;
+        }
         // Going up puts the cursor on the folder one came from.
         _ = Navigate(CorePath.Parent(Path), CorePath.LastComponent(Path));
     }
