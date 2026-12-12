@@ -1,6 +1,14 @@
 # Dualis — Solution Architecture
 
 > Whiteboard of the module picture: https://claude.ai/artifact/ThWpApx6kJdoS9f3WMTj4i (private to the owner; this file stays the written source).
+>
+> Current picture as built (version 1.0.0, 2026-12-12; all private to the owner):
+> - Overall document with the three diagrams: https://claude.ai/artifact/RBVNi5tCsnRRDef4DTffEu
+> - Whiteboard, app overview: https://claude.ai/artifact/KKTroGCEtVcoCd6LFyGMF7
+> - Whiteboard, architecture: https://claude.ai/artifact/N5BQ5RaN1nw9on4Mf2FkiD
+> - Whiteboard, repository layout: https://claude.ai/artifact/3XVsA18ys8eyFpT2161Dop
+>
+> Where this file and those differ, they describe what is built; this file is the earlier proposal (it still shows a separate agent process that was not built).
 
 Status: **proposed** (2026-12-08). "Dualis" is a working name. Open decisions are listed in
 [context/DECISIONS.md](context/DECISIONS.md).

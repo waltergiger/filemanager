@@ -469,3 +469,9 @@
 - On d6d6732: `cd core && swift test` 132 pass. `./apps/macos/scripts/make-dmg.sh` built `build/Dualis.app` (1.0.0, build 80) and `build/Dualis-1.0.0-arm64.dmg`, SHA-256 `64dcc2541be49b4ea8339899d4cfaaaf928ec494ae8a52390f8da62d88050dd8`.
 - Checked: the image mounts, holds the app, the Applications link and the note; version 1.0.0 in the bundle; signature verifies; the bundled `dualisctl` runs from the image; Dualis restarted from the new build and answers on its socket.
 - Not checked: the image on another Mac, macOS 14/15, the Gatekeeper path, About window by eye. Ad-hoc signed, not notarized, Apple silicon only (D40).
+
+## 2026-12-12 — Overview document and three whiteboards (Mac session)
+- Made outside the repo, private to the owner: one document "Dualis – Overview, architecture and repository" with three drawn diagrams (app overview, architecture, repository layout), and one whiteboard for each of the three. Links are at the top of `docs/ARCHITECTURE.md`.
+- They describe the app as built at 1.0.0: Mac app in-process, Windows app through `dualisd` over stdio, `dualisctl` over socket or named pipe.
+- Checked: the three diagrams in the document, as rendered. Not checked: the three whiteboards by eye.
+- No code changed. Open: `docs/ARCHITECTURE.md` itself is still the earlier proposal and has not been rewritten.
