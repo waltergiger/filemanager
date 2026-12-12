@@ -196,6 +196,12 @@ public sealed class ConnectSheet
                 hint.Text = "Plain FTP: the password and all files travel unencrypted. Only for a network you trust; use ftps:// where the server offers it.";
                 hint.Foreground = Themed("Mark");
                 break;
+            case "smb" or "cifs":
+                hint.Text = "Windows file sharing under a user of its own: smb://server or smb://server/share. Windows keeps one sign-in per server; with no user the server sees your Windows account. A share Windows already reaches needs no volume: type \\\\server in a pane's path line.";
+                break;
+            case "nfs":
+                hint.Text = "NFS version 3: nfs://server/export. There is no password; the server decides by this PC's address. User, where the server expects one, is its numbers uid:gid (1026:100). Files travel unencrypted.";
+                break;
             default:
                 hint.Text = $"\"{uri.Scheme}\" is not available in the Windows version yet; the volume would stay offline.";
                 hint.Foreground = Themed("Mark");

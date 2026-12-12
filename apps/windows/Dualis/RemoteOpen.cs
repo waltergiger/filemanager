@@ -15,6 +15,10 @@ public sealed partial class MainWindow
     {
         "exe", "com", "scr", "pif", "bat", "cmd", "msi", "msp", "msix", "appx", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh",
         "hta", "cpl", "msc", "jar", "reg", "lnk", "url", "scf", "inf", "application", "appref-ms", "gadget", "chm", "dll",
+        // Scripts of interpreters that may be installed: Windows would hand them to the interpreter, which does not
+        // look at the zone mark.
+        "py", "pyw", "pyz", "pyzw", "pyc", "rb", "rbw", "pl", "php", "sh", "bash", "tcl", "ahk", "au3", "wsc", "sct", "ws", "psd1", "ps1xml",
+        "xbap", "diagcab", "settingcontent-ms", "library-ms", "search-ms", "website", "xll", "wll",
     };
 
     /// Copies fetched for opening are throwaway; whatever an earlier run left behind goes.
