@@ -97,7 +97,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 
 **Incident:** during the session `git.exe` and the compiler programs (`swift.exe`, `swiftc.exe`, `swift-frontend.exe`, `swift-build.exe`, `clang.exe`, `lld-link.exe`) vanished from their folders at 21:25; Avira Security is the active antivirus. The owner restored them. If it happens again, exclude the Git and Swift folders and `core/.build` from scanning.
 
-**Mac check done 2026-12-12** for everything up to commit a980988 (file attributes included): core builds, 125 tests pass, the app builds and runs (see SESSION-LOG). Later core changes need the check again.
+**Mac check done 2026-12-12** for everything up to commit 0e9d0fa (vendored Citadel/swift-nio-ssh, SMB, NFS, FTP changes included): core builds, 125 tests pass, the app builds and runs (see SESSION-LOG). Later core changes need the check again.
 
 ## Step 2 — after the spike
 _Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC client and one pane listing local folders. Two panes + keyboard and copy/move/delete jobs, tabs and the navigation with volumes done; WebDAV is the first network provider on Windows; connect sheet done. Next: the rest of `STATUS.md`, then the Windows-only pieces._

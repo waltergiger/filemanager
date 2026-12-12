@@ -427,3 +427,9 @@
 - **NFS.** libnfs' Windows files were not in the vendored copy; fetched `win32_compat.c`, `win32_errnowrapper.h` and `include/win32/win32_compat.h` from the pinned commit. Built at the first try with `WIN32` defined; Swift needed one constant (`EHOSTDOWN` does not exist in Microsoft's C library). A DLL exports nothing unless told, hence the export mark in `dualis_nfs.h`. No NFS server here and none in the owner's WSL (nothing was installed there), so the test server was written: RFC 1813 by hand, about 400 lines.
 - **Found on the way:** `.py` and other interpreter scripts were not on the app's refusal list for files opened from a server (fixed). `ServiceAPI` must be touched after a provider target is added, or `canImport` stays false in the incremental build.
 - Test notes: `DUALIS_FTP_TEST`, `DUALIS_FTPM_TEST` = `127.0.0.1:2121:tester`, `DUALIS_FTPS_TEST` = `127.0.0.1:2122:tester`, `DUALIS_NFS_TEST=127.0.0.1:20490:/export` with `DUALIS_NFS_TEST_VERSIONS=3`; the vcpkg `bin` folder must be on the search path for `swift test`.
+
+## 2026-12-12 — Mac check of the core changes up to 0e9d0fa (Mac session)
+- Pulled 27 commits. `cd core && swift build && swift test`: builds, 125 tests pass without servers; `core/Package.resolved` unchanged, so the Mac still resolves upstream Citadel and AMSMB2.
+- `./apps/macos/scripts/make-app.sh`: bundle built, signature verifies. Dualis restarted from it; `dualisctl ls ~` answers; the three SMB volumes are online and a listing of one volume's root comes back.
+- Not checked: the suites that need servers (SMB, SFTP, FTP/FTPS, NFS, WebDAV) — so the FTP end-of-file fix and the provider changes are untested on the Mac; an SFTP, FTP or NFS volume in the app; the app's windows by eye; `make-dmg.sh`.
+- Core work on Windows can continue.
