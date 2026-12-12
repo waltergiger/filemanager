@@ -87,6 +87,8 @@ public sealed partial class PaneView : UserControl
     {
         IsActive = isActive;
         ShowTabs();
+        ShowTitles();
+        ShowCrumbs();
         ExtHeader.Width = AppSettings.ExtWidth;
         SizeHeader.Width = AppSettings.SizeWidth;
         ModifiedHeader.Width = AppSettings.ModifiedWidth;
@@ -113,7 +115,8 @@ public sealed partial class PaneView : UserControl
             var reply = await core.CallAsync("fs.list", new { path = new { volume = on, path = target } });
             stale = reply.TryGetProperty("stale", out var flag) && flag.ValueKind == JsonValueKind.True;
             // Parsing and sorting a large folder stays off the UI thread.
-            (listed, hiddenLeftOut) = await Task.Run(() => Rows(reply, target));
+            var (key, descending) = (sortKey, sortDescending);
+            (listed, hiddenLeftOut) = await Task.Run(() => Rows(reply, target, key, descending));
         }
         catch (RpcException error)
         {
@@ -133,6 +136,7 @@ public sealed partial class PaneView : UserControl
         tabs[current].VolumeName = on == "local" ? null : VolumeName?.Invoke(on);
         ShowTabs();
         PathText.Text = Shown(Volume, Path);
+        ShowCrumbs();
         FileList.ItemsSource = rows;
         var index = select is null ? -1 : rows.FindIndex(r => r.Name == select);
         FileList.SelectedIndex = rows.Count == 0 ? -1 : Math.Max(index, 0);
@@ -171,7 +175,165 @@ public sealed partial class PaneView : UserControl
 
     private int leftOut;
 
-    private static (List<FileRow> Rows, int Hidden) Rows(JsonElement reply, string folder)
+    // MARK: Sorting
+
+    private string sortKey = "name";
+    private bool sortDescending;
+
+    public string SortKey => sortKey;
+    public bool SortDescending => sortDescending;
+
+    /// Folders always come first; within folders and within files the chosen column decides, names break ties.
+    private static int Compare(FileRow a, FileRow b, string key, bool descending)
+    {
+        if (a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
+        var byName = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+        var order = key switch
+        {
+            "ext" => string.Compare(a.Ext, b.Ext, StringComparison.CurrentCultureIgnoreCase),
+            "size" => a.Size.CompareTo(b.Size),
+            "modified" => a.Modified.CompareTo(b.Modified),
+            _ => byName,
+        };
+        if (order == 0) return byName;
+        return descending ? -order : order;
+    }
+
+    /// Sorts by a column; the same column again turns the order round. The cursor stays on its row.
+    public void SortBy(string key, bool? descending = null)
+    {
+        sortDescending = descending ?? (key == sortKey && !sortDescending);
+        sortKey = key;
+        var cursor = FileList.SelectedItem as FileRow;
+        var parent = rows.Where(r => r.IsParent).ToList();
+        var sorted = rows.Where(r => !r.IsParent).ToList();
+        sorted.Sort((a, b) => Compare(a, b, sortKey, sortDescending));
+        rows = [.. parent, .. sorted];
+        FileList.ItemsSource = rows;
+        if (cursor is not null) FileList.SelectedItem = cursor;
+        ShowTitles();
+        Navigated?.Invoke(this);
+    }
+
+    private void ShowTitles()
+    {
+        foreach (var (title, key, text) in new[] { (NameTitle, "name", "Name"), (ExtTitle, "ext", "Ext"), (SizeTitle, "size", "Size"), (ModifiedTitle, "modified", "Modified") })
+        {
+            title.Text = key != sortKey ? text : text + (sortDescending ? " ▼" : " ▲");
+            title.Foreground = Themed(key == sortKey ? "Fg1" : "Dim");
+        }
+    }
+
+    private void Title_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (sender is TextBlock { Tag: string key }) SortBy(key);
+        FocusCursor();
+    }
+
+    // MARK: Path line
+
+    /// Draws the path as links: the drive or volume, then every folder down to the current one.
+    private void ShowCrumbs()
+    {
+        Crumbs.Children.Clear();
+        var separator = IsLocal ? System.IO.Path.DirectorySeparatorChar.ToString() : "/";
+        void Add(string text, string target, string? cameFrom, bool last)
+        {
+            var link = new TextBlock
+            {
+                Text = text,
+                FontFamily = (FontFamily)Application.Current.Resources["Mono"],
+                FontSize = 12,
+                Foreground = Themed(last ? "Fg0" : "Link"),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            // Going up by a link puts the cursor on the folder one came from, as Backspace does.
+            link.Tapped += (_, e) => { e.Handled = true; _ = Navigate(target, cameFrom); };
+            Crumbs.Children.Add(link);
+        }
+        void Separator(string text) => Crumbs.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontFamily = (FontFamily)Application.Current.Resources["Mono"],
+            FontSize = 12,
+            Foreground = Themed("Off"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(1, 0, 1, 0),
+        });
+
+        var parts = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (IsLocal)
+        {
+            Add("This PC", CorePath.Root, parts.Length > 0 ? parts[0] : null, parts.Length == 0);
+            if (parts.Length > 0) Separator("›");
+        }
+        else
+        {
+            Add((VolumeName?.Invoke(Volume) ?? Volume) + ":", "/", parts.Length > 0 ? parts[0] : null, parts.Length == 0);
+        }
+        var soFar = "";
+        for (var i = 0; i < parts.Length; i++)
+        {
+            soFar += "/" + parts[i];
+            if (i > 0 || !IsLocal) Separator(separator);
+            Add(parts[i], soFar, i + 1 < parts.Length ? parts[i + 1] : null, i == parts.Length - 1);
+        }
+        // A path longer than the pane keeps its end in view; the front scrolls out.
+        Crumbs.UpdateLayout();
+        CrumbScroll.ChangeView(double.MaxValue, null, null, true);
+    }
+
+    private void PathLine_Tapped(object sender, TappedRoutedEventArgs e) => EditPath();
+
+    /// Ctrl+L, or a click beside the links: the path becomes a field. Enter goes there, Esc leaves it.
+    public void EditPath()
+    {
+        PathBox.Text = IsLocal ? (Path == CorePath.Root ? "" : CorePath.Display(Path)) : Path;
+        CrumbScroll.Visibility = Visibility.Collapsed;
+        PathBox.Visibility = Visibility.Visible;
+        PathBox.Focus(FocusState.Programmatic);
+        PathBox.SelectAll();
+    }
+
+    private void ClosePathBox()
+    {
+        if (PathBox.Visibility == Visibility.Collapsed) return;
+        PathBox.Visibility = Visibility.Collapsed;
+        CrumbScroll.Visibility = Visibility.Visible;
+    }
+
+    private void PathBox_LostFocus(object sender, RoutedEventArgs e) => ClosePathBox();
+
+    private void PathBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            ClosePathBox();
+            FocusCursor();
+            return;
+        }
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        var text = PathBox.Text.Trim().Trim('"');
+        ClosePathBox();
+        if (text.Length == 0)
+        {
+            FocusCursor();
+            return;
+        }
+        // A Windows path ("C:" with a separator, or a share) is on this PC; "/x/y" is on the volume the pane is on.
+        var native = text.Length >= 2 && (text[1] == ':' || text.StartsWith(new string(System.IO.Path.DirectorySeparatorChar, 2)));
+        if (native) _ = Navigate(CorePath.FromNative(text), null, volume: "local");
+        else if (text.StartsWith('/')) _ = Navigate(text.Length > 1 ? text.TrimEnd('/') : text, null);
+        else
+        {
+            StatusText.Text = "Not a path: " + text;
+            FocusCursor();
+        }
+    }
+
+    private static (List<FileRow> Rows, int Hidden) Rows(JsonElement reply, string folder, string sortKey, bool sortDescending)
     {
         var rows = new List<FileRow>();
         var hidden = 0;
@@ -184,10 +346,7 @@ public sealed partial class PaneView : UserControl
                 if (row.IsHidden && !showHidden) hidden++; else rows.Add(row);
             }
         }
-        // Folders first, then by name without regard to case.
-        rows.Sort((a, b) => a.IsDirectory != b.IsDirectory
-            ? (a.IsDirectory ? -1 : 1)
-            : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+        rows.Sort((a, b) => Compare(a, b, sortKey, sortDescending));
         if (folder != CorePath.Root) rows.Insert(0, FileRow.Parent);
         return (rows, hidden);
     }
@@ -208,8 +367,10 @@ public sealed partial class PaneView : UserControl
     // MARK: Tabs
 
     /// Opens the tabs of the last session. A folder that is gone is replaced by `fallback`.
-    public async Task Restore(IEnumerable<PaneTab> saved, int active, string fallback)
+    public async Task Restore(IEnumerable<PaneTab> saved, int active, string fallback, string? sort = null, bool descending = false)
     {
+        if (sort is "name" or "ext" or "size" or "modified") (sortKey, sortDescending) = (sort, descending);
+        ShowTitles();
         tabs.Clear();
         tabs.AddRange(saved);
         if (tabs.Count == 0) tabs.Add(new PaneTab { Path = fallback });
@@ -369,6 +530,22 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.Back:
                 GoUp();
+                break;
+            case VirtualKey.L when Down(VirtualKey.Control):
+                EditPath();
+                break;
+            // The Total Commander keys for sorting.
+            case VirtualKey.F3 when Down(VirtualKey.Control):
+                SortBy("name");
+                break;
+            case VirtualKey.F4 when Down(VirtualKey.Control):
+                SortBy("ext");
+                break;
+            case VirtualKey.F5 when Down(VirtualKey.Control):
+                SortBy("modified");
+                break;
+            case VirtualKey.F6 when Down(VirtualKey.Control):
+                SortBy("size");
                 break;
             case VirtualKey.R when Down(VirtualKey.Control):
                 _ = Reload();

@@ -356,3 +356,10 @@
 - Result: mkdir, upload, rename, download (byte-identical), delete file, delete folder all work over SFTP on Windows; the server was left as found.
 - The app has no "go to path" field; reaching `/tmp` meant going to the volume root and typing the name. Worth adding (the Mac's clickable path line covers part of it).
 - **Pending: Mac check** of `core/Package.swift` (Windows branch only).
+
+## 2026-12-12 — Windows app: clickable path line, path field, sorting by column (Windows session)
+- The owner postponed the Mac check and said to go on. Chosen next: the two gaps the SFTP test had made obvious (no way to type a path) and the most basic missing pane feature (sorting).
+- Path line: text blocks per part inside a horizontal ScrollViewer that is scrolled to its end, plus a TextBox shown on Ctrl+L. A 1-pixel transparent text keeps the whole path readable for UI Automation.
+- Sorting: `PaneView.Compare` (folders first, chosen column, name as tie-break), `SortBy` re-sorts the rows in place; `SavedPane` gained `Sort` and `SortDescending`.
+- `inspect-window.ps1 -Click <text>` clicks a text with the real pointer under the same guard as dragging.
+- No core change in this step. Mac check of `core/Package.swift` still pending.

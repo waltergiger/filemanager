@@ -144,8 +144,8 @@ public sealed partial class MainWindow : Window
         LeftNav.RestoreTree(session?.LeftTree);
         RightNav.RestoreTree(session?.RightTree);
         var left = forced is not null ? [new PaneTab { Path = CorePath.FromNative(forced) }] : Tabs(session?.Left);
-        await Task.WhenAll(LeftPane.Restore(left, forced is null ? session?.Left?.Active ?? 0 : 0, home),
-                           RightPane.Restore(Tabs(session?.Right), session?.Right?.Active ?? 0, home));
+        await Task.WhenAll(LeftPane.Restore(left, forced is null ? session?.Left?.Active ?? 0 : 0, home, session?.Left?.Sort, session?.Left?.SortDescending ?? false),
+                           RightPane.Restore(Tabs(session?.Right), session?.Right?.Active ?? 0, home, session?.Right?.Sort, session?.Right?.SortDescending ?? false));
         restoring = false;
         active.FocusCursor();
         // A key that silently does nothing would be a puzzle; say so once, where the eye is.
@@ -159,7 +159,7 @@ public sealed partial class MainWindow : Window
     private static SavedPane Saved(PaneView pane)
     {
         var kept = pane.Tabs.Select((tab, i) => (tab, i)).Where(x => x.tab.Pinned || x.i == pane.CurrentTab).ToList();
-        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab));
+        return new SavedPane(kept.Select(x => new SavedTab(x.tab.Path, x.tab.Pinned, x.tab.Volume == "local" ? null : x.tab.Volume)).ToList(), kept.FindIndex(x => x.i == pane.CurrentTab), pane.SortKey, pane.SortDescending);
     }
 
     private bool restoring;

@@ -8,6 +8,9 @@ param(
     [string]$PictureOf = "",
     # Drags a pane row (by the name shown in its first column) onto another pane row or a navigation row, with the
     # real mouse pointer. Only done while Dualis is in front and both points lie in its window. -DragShift moves.
+    # Clicks the first text of that exact wording (a part of the path line, a column title) with the real pointer,
+    # under the same guard as dragging.
+    [string]$Click = "",
     [string]$DragFrom = "",
     [string]$DragTo = "",
     [switch]$DragShift,
@@ -75,6 +78,25 @@ if ($Keys) {
 }
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+
+if ($Click) {
+    $hit = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text))) |
+        Where-Object { $_.Current.Name -eq $Click -and $_.Current.BoundingRectangle.Width -gt 2 } | Select-Object -First 1
+    if (-not $hit) { Write-Error "No text '$Click' on screen."; exit 1 }
+    $r = $hit.Current.BoundingRectangle
+    $cx = [int]($r.X + $r.Width / 2); $cy = [int]($r.Y + $r.Height / 2)
+    if (-not (Test-Front)) {
+        try { $root.SetFocus() } catch {}
+        [DualisWin32]::SetForegroundWindow($handle) | Out-Null
+        Start-Sleep -Milliseconds 400
+    }
+    if (-not (Test-Front) -or -not [DualisWin32]::Inside($handle, $cx, $cy)) { Write-Error "Dualis is not in front or the point lies outside its window; the mouse was not touched."; exit 1 }
+    [DualisWin32]::SetCursorPos($cx, $cy) | Out-Null; Start-Sleep -Milliseconds 150
+    [DualisWin32]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+    [DualisWin32]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
+    "clicked: $Click"
+}
 
 if ($DragFrom -and $DragTo) {
     $all = [System.Windows.Automation.TreeScope]::Descendants

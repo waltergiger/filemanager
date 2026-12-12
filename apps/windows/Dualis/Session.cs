@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Dualis;
 
 public sealed record SavedTab(string Path, bool Pinned, string? Volume = null);
-public sealed record SavedPane(List<SavedTab> Tabs, int Active);
+public sealed record SavedPane(List<SavedTab> Tabs, int Active, string? Sort = null, bool SortDescending = false);
 
 /// What the window shows, kept between starts. Only UI state of this front end; the core has its own files.
 public sealed record Session(SavedPane? Left, SavedPane? Right, bool ActiveRight, List<string>? LeftTree = null, List<string>? RightTree = null)
