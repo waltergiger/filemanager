@@ -1,10 +1,14 @@
 import Foundation
 
 /// Serves the dispatcher to the program that started this process, over standard input and output.
-/// Nothing else can reach it: only the parent holds the two pipes.
+/// Only the parent holds the two pipes. With `socket` the same service also listens where `dualisctl` looks for
+/// a running Dualis (a Unix socket, on Windows a named pipe), reachable by the same user only.
 public enum StdioHost {
-    public static func run(supportDir: URL) async -> Never {
+    public static func run(supportDir: URL, socket: Bool = false) async -> Never {
         let service = InProcessService(supportDir: supportDir)
+        // Another Dualis of this user may already listen there; then this one is simply not reachable that way.
+        let listening = socket ? ServiceSocket(service: service, path: ServiceSocket.path(in: supportDir)) : nil
+        try? listening?.start()
         let dispatcher = ServiceDispatcher(service: service)
         Descriptor.makeBinary(Descriptor.standardInput)
         Descriptor.makeBinary(Descriptor.standardOutput)
@@ -13,6 +17,7 @@ public enum StdioHost {
         }
         // End of input means the front end is gone; the core must not outlive it.
         peer.setCloseHandler {
+            listening?.stop()
             service.shutdown()
             exit(0)
         }

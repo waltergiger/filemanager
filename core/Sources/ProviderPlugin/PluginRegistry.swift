@@ -64,8 +64,15 @@ public struct PluginRegistry: Sendable {
     private static func check(_ plugin: InstalledPlugin, folder: String) -> String? {
         guard plugin.manifest.id == folder, isValidID(folder) else { return "The id in plugin.json does not match the folder name" }
         #if os(Windows)
-        // Owner and write access are a question of ACLs here. Until that check exists no plugin is started at all.
-        return "Plugins are not supported on Windows yet"
+        let home = plugin.directory.resolvingSymlinksInPath().path
+        // Names differ only by case here, so the folder test must not be case-sensitive.
+        guard plugin.executable.path.lowercased().hasPrefix(home.lowercased() + "/") else { return "The program is outside the plugin's folder" }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: plugin.executable.path, isDirectory: &isFolder), !isFolder.boolValue else { return "The program is missing" }
+        for path in [home, plugin.executable.path] {
+            if let problem = WindowsAccess.problem(path) { return problem }
+        }
+        return nil
         #else
         let home = plugin.directory.resolvingSymlinksInPath().path
         guard plugin.executable.path.hasPrefix(home + "/") else { return "The program is outside the plugin's folder" }

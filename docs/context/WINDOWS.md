@@ -72,7 +72,7 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 - `Entry` has no Windows attributes. `mode` only carries read-only; hidden and system files are not marked (`isHidden` is still "name starts with a dot"). Needs a field in `Entry` and in the wire format.
 - Listing `/\\server` (the shares of a server) is not implemented; `/\\server/share/...` is.
 - Recycle Bin: `SHFileOperationW` cannot take long paths (refused with "not supported" above 259 characters and for UNC) and deletes for good on drives without a bin. `IFileOperation` with `FOFX_RECYCLEONDELETE` is the proper call.
-- Plugins: the Mac check (owner is the user, not writable by others) is a question of ACLs on Windows. Until that exists `PluginRegistry` marks every plugin as a problem, so none is started.
+- Plugins: done on 2026-12-12 (`ProviderPlugin/PluginAccess+Windows.swift`): owner and access rules are read; only the user, SYSTEM and Administrators may be able to change the plugin's folder and program.
 - A Windows build rewrites the tracked `core/Package.resolved` (Mac-only packages drop out). Restore it before committing: `git checkout core/Package.resolved`.
 - The unchanged manifest could not even resolve: git cannot create the symbolic links in swift-nio's test data without Developer Mode or `core.symlinks=false`. This returns with the SFTP provider.
 - Tests assume Unix paths and symbolic links in a few places.
@@ -83,9 +83,9 @@ The flag is needed because the C++ library of Visual Studio 2026 demands Clang 2
 | Headless host, named `dualisd` | 0.5 | `serve --stdio` already is one |
 | `Entry` attributes (hidden, system, read-only) | 1 | touches the wire format and the Mac app's Attr column |
 | Recycle Bin through `IFileOperation`, share listing | 1–2 | COM from Swift, or a small C shim |
-| Plugin ACL check, plugin tests | 1–2 | |
+| Plugin ACL check, plugin tests | done 2026-12-12 | |
 | Network-change monitor | 0.5 | `NotifyIpInterfaceChange` |
-| Named pipe for `dualisctl` ↔ running app | 1–2 | optional |
+| Named pipe for `dualisctl` ↔ running app | done 2026-12-12 | `RPC/NamedPipe+Windows.swift`; `dualisd` listens unless `--no-socket` |
 | Tests portable (paths, links) | 1 | |
 | rclone | 0.5 | builds, needs a run |
 | Archives (libarchive) | 1–2 | library from vcpkg; shim uses `fcntl`/`unlink` |

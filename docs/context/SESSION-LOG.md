@@ -386,3 +386,9 @@
 ## 2026-12-12 — Windows app: saved servers in the connect sheet (Windows session)
 - `ServerHistory.cs` (records + pure functions + file) and a list in `ConnectSheet`. No RPC method was added for it: the Mac app's `ServerHistoryStore` also lives in the app, so the core stays untouched.
 - Still locked screen: nothing checked in the window. Open window checks so far: opening files on servers, saved servers.
+
+## 2026-12-12 — Core on Windows: plugins with an access check, named pipe for dualisctl (Windows session)
+- `ProviderPlugin/PluginAccess+Windows.swift`: `GetNamedSecurityInfoW` + a walk over the access list. Inherit-only and deny rules are skipped, allow rules with a changing right must belong to the user, SYSTEM or Administrators. First run failed with `.offline`: the plugin could not load the Swift runtime with the minimal search path; it now gets the folder `swiftCore.dll` was loaded from.
+- `RPC/NamedPipe+Windows.swift`: `PipeChannel` gives a pipe end a descriptor number above 0x40000000 so `RPCPeer` and `Descriptor` stay as they are. Overlapped reads and writes, because a synchronous handle would make a blocked read hold up every write. Found by the tests: after `close` the reader thread asked again with the old number, which reached the C runtime and ended the process; numbers of this table now never reach it. Events are closed in `deinit`, not in `close`.
+- Tests: Windows branches in `PluginTests`, `RPCTests`, `HeadlessEndToEndTests` (products folder beside the test runner, `.exe`, temp folder, `sort.exe` as the program that never answers, `icacls` for "others may change it"). The Mac branches are the old code.
+- The screen was still locked; nothing in the app window was tried.

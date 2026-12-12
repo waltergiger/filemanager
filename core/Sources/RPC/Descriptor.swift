@@ -19,12 +19,25 @@ public enum Descriptor {
         return _open_osfhandle(Int(bitPattern: copy), _O_BINARY)
     }
 
-    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { Int(_read(fd, buffer, UInt32(clamping: count))) }
-    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { Int(_write(fd, buffer, UInt32(clamping: count))) }
-    static func close(_ fd: Int32) { _ = _close(fd) }
+    // A descriptor is either one of the C runtime (standard input and output, a plugin's pipes) or the number of
+    // a named-pipe end, which has its own reading and writing.
+    static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int {
+        if PipeChannel.owns(fd) { return PipeChannel.find(fd)?.read(buffer, count) ?? 0 }
+        return Int(_read(fd, buffer, UInt32(clamping: count)))
+    }
+
+    static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int {
+        if PipeChannel.owns(fd) { return PipeChannel.find(fd)?.write(buffer, count) ?? -1 }
+        return Int(_write(fd, buffer, UInt32(clamping: count)))
+    }
+
+    public static func close(_ fd: Int32) {
+        if PipeChannel.owns(fd) { PipeChannel.remove(fd)?.close() } else { _ = _close(fd) }
+    }
 
     /// Wakes a thread blocked in `read` on this descriptor.
     static func interrupt(_ fd: Int32) {
+        if PipeChannel.owns(fd) { PipeChannel.find(fd)?.interrupt(); return }
         let handle = HANDLE(bitPattern: _get_osfhandle(fd))
         if let handle, handle != INVALID_HANDLE_VALUE { CancelIoEx(handle, nil) }
     }
@@ -36,7 +49,7 @@ public enum Descriptor {
 
     static func read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ count: Int) -> Int { systemRead(fd, buffer, count) }
     static func write(_ fd: Int32, _ buffer: UnsafeRawPointer, _ count: Int) -> Int { systemWrite(fd, buffer, count) }
-    static func close(_ fd: Int32) { systemClose(fd) }
+    public static func close(_ fd: Int32) { systemClose(fd) }
     static func interrupt(_ fd: Int32) { shutdown(fd, SHUT_RDWR) }
     #endif
 }

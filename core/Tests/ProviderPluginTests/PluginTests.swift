@@ -3,27 +3,60 @@ import ProviderPlugin
 import Testing
 import VFSCore
 
+#if os(Windows)
+private let programName = "dualis-plugin-memory.exe"
+#else
+private let programName = "dualis-plugin-memory"
+#endif
+
 /// The sample plugin is built next to the test bundle.
 private func builtPlugin() -> URL {
+    #if os(Windows)
+    // There is no test bundle to ask on Windows; the products lie beside the program that runs the tests.
+    let beside = [Bundle.main.executableURL, CommandLine.arguments.first.map { URL(fileURLWithPath: $0) }]
+        .compactMap { $0?.deletingLastPathComponent().appendingPathComponent(programName) }
+    return beside.first { FileManager.default.fileExists(atPath: $0.path) } ?? URL(fileURLWithPath: programName)
+    #else
     final class Marker {}
     var dir = Bundle(for: Marker.self).bundleURL
     // The bundle is "<products>/X.xctest"; when the lookup lands inside it, walk up to the products folder.
     while dir.pathExtension != "xctest" && dir.path != "/" { dir = dir.deletingLastPathComponent() }
-    return dir.deletingLastPathComponent().appendingPathComponent("dualis-plugin-memory")
+    return dir.deletingLastPathComponent().appendingPathComponent(programName)
+    #endif
 }
 
-private func install(id: String = "memory", manifestID: String? = nil, executable: String = "dualis-plugin-memory", script: String? = nil,
-                     mode: Int = 0o755) throws -> (PluginRegistry, URL) {
+/// Runs a system tool and waits for it.
+private func run(_ tool: String, _ arguments: [String]) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: tool)
+    process.arguments = arguments
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+}
+
+/// `silent` installs a program that never answers; `openToOthers` lets every account change the program.
+private func install(id: String = "memory", manifestID: String? = nil, executable: String = programName, silent: Bool = false,
+                     openToOthers: Bool = false) throws -> (PluginRegistry, URL) {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("dualis-plug-\(UUID().uuidString.prefix(8))")
     let home = root.appendingPathComponent(id)
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    let program = home.appendingPathComponent("dualis-plugin-memory")
-    if let script {
-        try Data(script.utf8).write(to: program)
+    let program = home.appendingPathComponent(programName)
+    #if os(Windows)
+    // sort.exe reads its input to the end before it writes anything: a program that never answers.
+    let source = silent ? URL(fileURLWithPath: "C:\\Windows\\System32\\sort.exe") : builtPlugin()
+    try FileManager.default.copyItem(at: source, to: program)
+    // S-1-1-0 is Everyone; M is the right to modify.
+    if openToOthers { try run("C:\\Windows\\System32\\icacls.exe", [program.path.replacingOccurrences(of: "/", with: "\\"), "/grant", "*S-1-1-0:(M)"]) }
+    #else
+    if silent {
+        try Data("#!/bin/sh\nsleep 30\n".utf8).write(to: program)
     } else {
         try FileManager.default.copyItem(at: builtPlugin(), to: program)
     }
-    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: program.path)
+    try FileManager.default.setAttributes([.posixPermissions: openToOthers ? 0o777 : 0o755], ofItemAtPath: program.path)
+    #endif
     let manifest = PluginManifest(id: manifestID ?? id, name: "Memory", executable: executable, version: "1", description: nil)
     try JSONEncoder().encode(manifest).write(to: home.appendingPathComponent("plugin.json"))
     return (PluginRegistry(directory: root), root)
@@ -66,11 +99,14 @@ struct PluginHost {
         _ = try await p.connect()
         try await p.mkdir("/kept")
 
-        let kill = Process()
-        kill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        kill.arguments = ["-f", root.path]
-        try kill.run()
-        kill.waitUntilExit()
+        #if os(Windows)
+        // Only the copy started from this test's folder, not the plugins of tests running beside it.
+        let folder = root.path.replacingOccurrences(of: "/", with: "\\")
+        try run("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                ["-NoProfile", "-Command", "Get-Process dualis-plugin-memory | Where-Object { $_.Path -like '\(folder)*' } | Stop-Process -Force"])
+        #else
+        try run("/usr/bin/pkill", ["-f", root.path])
+        #endif
         try await Task.sleep(for: .milliseconds(300))
 
         await #expect(throws: VFSError.offline) { try await p.listAll("/") }
@@ -80,7 +116,7 @@ struct PluginHost {
     }
 
     @Test func aPluginThatNeverAnswersTimesOut() async throws {
-        let (registry, root) = try install(script: "#!/bin/sh\nsleep 30\n")
+        let (registry, root) = try install(silent: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let p = PluginProvider(config: PluginConfig(plugin: try #require(registry.find("memory")), startTimeout: .milliseconds(400)))
         let started = ContinuousClock.now
@@ -89,7 +125,7 @@ struct PluginHost {
     }
 
     @Test func unsafePluginsAreNotStarted() async throws {
-        let (writable, a) = try install(mode: 0o777)
+        let (writable, a) = try install(openToOthers: true)
         defer { try? FileManager.default.removeItem(at: a) }
         let open = try #require(writable.find("memory"))
         #expect(open.problem?.contains("changed by other users") == true)

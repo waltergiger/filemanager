@@ -85,9 +85,12 @@ struct RPCOverUnixSocket {
     @Test func socketIsOwnerOnlyAndASecondServerIsRefused() throws {
         let (server, client) = try pair()
         defer { client.close(); server.stop() }
+        // On Windows the access rule sits on a named pipe, not on a file whose mode could be read here.
+        #if !os(Windows)
         let mode = (try FileManager.default.attributesOfItem(atPath: server.path)[.posixPermissions] as? NSNumber)?.intValue
         #expect(mode == 0o600)
-        #expect(throws: UnixSocketError.inUse) { try UnixSocketServer(path: server.path) { close($0) }.start() }
+        #endif
+        #expect(throws: UnixSocketError.inUse) { try UnixSocketServer(path: server.path) { Descriptor.close($0) }.start() }
     }
 
     @Test func errorsMapBothWays() {

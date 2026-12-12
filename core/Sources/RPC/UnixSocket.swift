@@ -7,22 +7,7 @@ public enum UnixSocketError: Error, Equatable {
 }
 
 #if os(Windows)
-// Not ported: on Windows the front end starts the core as a child and talks over its standard input and output
-// (docs/context/WINDOWS.md). Until a per-user named pipe exists nothing listens, and nothing can connect.
-public enum UnixSocket {
-    public static func connect(_ path: String) throws -> Int32 { throw UnixSocketError.system(ENOSYS) }
-}
-
-public final class UnixSocketServer: @unchecked Sendable {
-    public let path: String
-
-    public init(path: String, accept: @escaping @Sendable (Int32) -> Void) {
-        self.path = path
-    }
-
-    public func start() throws { throw UnixSocketError.system(ENOSYS) }
-    public func stop() {}
-}
+// On Windows a named pipe stands in for the socket; see NamedPipe+Windows.swift.
 #else
 public enum UnixSocket {
     static func address(_ path: String) throws -> sockaddr_un {

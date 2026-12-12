@@ -27,7 +27,9 @@ flowchart LR
 ## JSON-RPC
 
 A front end that starts the core itself uses `dualisd [--home <dir>]` (or `dualisctl serve --stdio`): the same protocol on the
-child's standard input and output, no socket. The core exits when its input closes. This is how the Windows app talks to it.
+child's standard input and output. The core exits when its input closes. This is how the Windows app talks to it.
+`dualisd` also listens on the socket below unless started with `--no-socket` (if another Dualis of the user already listens, it goes without).
+On Windows the socket is a named pipe, `\\.\pipe\dualis-<hash of the socket path>`: only the current user may open it, remote clients are rejected, and the server checks the connecting process's user.
 
 Socket: `~/Library/Application Support/Dualis/dualis.sock`. JSON-RPC 2.0, UTF-8, one message per line, both directions.
 Access: file mode 0600 and the server checks that the connecting process runs as the same user. No method returns a stored secret.

@@ -53,7 +53,10 @@ public actor PluginProvider: ConnectableProvider {
         let inherited = ProcessInfo.processInfo.environment
         #if os(Windows)
         let system = inherited["SystemRoot"] ?? "C:\\Windows"
-        process.environment = ["SystemRoot": system, "PATH": system + "\\System32", "USERPROFILE": NSHomeDirectory(), "TEMP": NSTemporaryDirectory(),
+        // A plugin written in Swift needs the Swift runtime. It gets the folder this process loaded its own
+        // runtime from, which is trusted already, and nothing else of the user's search path.
+        let search = ([WindowsAccess.runtimeFolder()].compactMap { $0 } + [system + "\\System32"]).joined(separator: ";")
+        process.environment = ["SystemRoot": system, "PATH": search, "USERPROFILE": NSHomeDirectory(), "TEMP": NSTemporaryDirectory(),
                                "TMP": NSTemporaryDirectory(), "DUALIS_PLUGIN_PROTOCOL": String(Self.protocolVersion)]
         #else
         process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
