@@ -40,6 +40,22 @@ public sealed class FileRow : INotifyPropertyChanged
         }
     }
 
+    private ImageSource? icon;
+
+    public string IconKey => FileIcons.Key(IsDirectory, Ext);
+
+    /// The icon of the program that opens this kind of file; null until it has been looked up.
+    public ImageSource? Icon
+    {
+        get => icon;
+        set
+        {
+            if (ReferenceEquals(icon, value)) return;
+            icon = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+        }
+    }
+
     // Hidden items, when they are shown at all, are drawn paler than the rest; a cut row paler still.
     public double RowOpacity => isCut ? 0.4 : IsHidden ? 0.6 : 1;
 

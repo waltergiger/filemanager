@@ -67,18 +67,20 @@
                 <DataTemplate x:DataType="local:FileRow">
                     <Grid Height="{x:Bind local:AppSettings.RowHeight}" Opacity="{x:Bind RowOpacity, Mode=OneWay}" Background="Transparent">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="{x:Bind Layout.ExtWidth}" />
                             <ColumnDefinition Width="{x:Bind Layout.SizeWidth}" />
                             <ColumnDefinition Width="{x:Bind Layout.ModifiedWidth}" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
+                        <Image Grid.Column="0" Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Stem}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind NameBrush, Mode=OneWay}" FontWeight="{x:Bind NameWeight}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Ext}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="2" Text="{x:Bind Ext}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind DetailBrush, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{x:Bind DetailBrush, Mode=OneWay}" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="3" Text="{x:Bind ModifiedText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="4" Text="{x:Bind ModifiedText}" FontFamily="{StaticResource Mono}" FontSize="{x:Bind local:AppSettings.ListFontSize}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource Dim}" Margin="14,0,0,0" />
                     </Grid>
                 </DataTemplate>

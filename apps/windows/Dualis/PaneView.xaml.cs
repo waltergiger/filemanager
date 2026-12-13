@@ -65,7 +65,29 @@ public sealed partial class PaneView : UserControl
         InitializeComponent();
         GotFocus += (_, _) => Entered?.Invoke(this);
         AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Entered?.Invoke(this)), true);
+        FileIcons.Arrived += key =>
+        {
+            if (FileIcons.Cached(key) is not { } icon) return;
+            foreach (var row in rows) if (row.Icon is null && row.IconKey == key) row.Icon = icon;
+        };
     }
+
+    /// Gives every row the icon of its kind; kinds not seen before are looked up in the background and arrive later.
+    private void ShowIcons()
+    {
+        var missing = new HashSet<string>();
+        foreach (var row in rows)
+        {
+            row.Icon = FileIcons.Cached(row.IconKey);
+            if (row.Icon is null) missing.Add(row.IconKey);
+        }
+        foreach (var key in missing) FileIcons.Want(key, DispatcherQueue);
+    }
+
+    /// Says whether a folder is one of the user's favourites; set by the window, which keeps the list.
+    public Func<string, string, bool>? IsFavorite { get; set; }
+    /// Raised by the menu: add (true) or remove a folder as a favourite.
+    public event Action<string, string, bool>? FavoriteRequested;
 
     public void Attach(CoreClient client) => core = client;
 
@@ -131,6 +153,7 @@ public sealed partial class PaneView : UserControl
         Path = target;
         rows = listed;
         foreach (var row in rows) row.Layout = columns;
+        ShowIcons();
         ShowCut();
         // A pinned tab always shows the folder it was pinned on: going anywhere else opens a tab right beside it (D52).
         if (tabs[current].Pinned && (tabs[current].Path != target || tabs[current].Volume != on))
@@ -717,6 +740,9 @@ public sealed partial class PaneView : UserControl
             case VirtualKey.L when Down(VirtualKey.Control):
                 EditPath();
                 break;
+            case VirtualKey.A when Down(VirtualKey.Control):
+                MarkAll(!Down(VirtualKey.Shift));
+                break;
             // The Total Commander keys for sorting.
             case VirtualKey.F3 when Down(VirtualKey.Control):
                 SortBy("name");
@@ -819,6 +845,13 @@ public sealed partial class PaneView : UserControl
         }
     }
 
+    /// Ctrl+A marks every row but "..", Ctrl+Shift+A clears the marks; F5, F6, F8, cut, copy and drag then act on them.
+    public void MarkAll(bool on)
+    {
+        foreach (var row in rows) if (!row.IsParent) row.IsMarked = on;
+        UpdateStatus();
+    }
+
     private bool Expired => DateTime.UtcNow - typedAt > TimeSpan.FromSeconds(1);
 
     /// Typing letters jumps to the first name that starts with them; a pause of a second starts over.
@@ -911,6 +944,17 @@ public sealed partial class PaneView : UserControl
         {
             Add(IsLocal ? "Move to Recycle Bin…" : "Delete…", "F8", () => OperationRequested?.Invoke(this, FileOperation.Trash), writable);
             if (IsLocal) Add("Delete Permanently…", "Shift+F8", () => OperationRequested?.Invoke(this, FileOperation.Delete), writable);
+        }
+        Line();
+        Add("Mark All", "Ctrl+A", () => MarkAll(true), rows.Any(r => !r.IsParent));
+        Add("Unmark All", "Ctrl+Shift+A", () => MarkAll(false), rows.Any(r => r.IsMarked));
+        // A favourite is one folder: the folder row the menu is on, else the folder the pane shows.
+        var several = row is not null && Chosen().Count > 1;
+        var folder = row is null ? Path : row.IsDirectory ? CorePath.Child(Path, row.Name) : null;
+        if (folder is { } target && !several && ArchiveFile is null && !(IsLocal && target == CorePath.Root))
+        {
+            var already = IsFavorite?.Invoke(Volume, target) == true;
+            Add(already ? "Remove from Favorites" : "Add to Favorites", null, () => FavoriteRequested?.Invoke(Volume, target, !already));
         }
         Line();
         Add("Copy Path", null, () =>

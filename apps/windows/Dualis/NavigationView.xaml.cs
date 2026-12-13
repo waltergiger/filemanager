@@ -43,6 +43,7 @@ public sealed partial class NavigationView : UserControl
     private CoreClient? core;
     private IReadOnlyList<Place> places = [];
     private IReadOnlyList<VolumeInfo> volumes = [];
+    private IReadOnlyList<FavoriteFolder> favorites = [];
     private string currentVolume = "local";
     private string currentPath = CorePath.Root;
     // Keys are "volume\npath" for folders and "section:Name" for a collapsed section.
@@ -55,6 +56,8 @@ public sealed partial class NavigationView : UserControl
     public event Action<VolumeInfo>? Retry;
     public event Action<VolumeInfo>? Remove;
     public event Action<VolumeInfo>? Rename;
+    /// Raised by the menu of a folder or a favourite: add (true) or remove the folder as a favourite.
+    public event Action<string, string, bool>? Favorite;
     /// Raised when something is dropped on a place, a folder of the tree or an online volume.
     public event Action<DropTarget, Windows.ApplicationModel.DataTransfer.DataPackageView, bool>? Dropped;
     /// Raised when a branch or section is opened or closed, so the window can remember it.
@@ -80,10 +83,11 @@ public sealed partial class NavigationView : UserControl
         Rebuild();
     }
 
-    public void Show(IReadOnlyList<Place> places, IReadOnlyList<VolumeInfo> volumes)
+    public void Show(IReadOnlyList<Place> places, IReadOnlyList<VolumeInfo> volumes, IReadOnlyList<FavoriteFolder> favorites)
     {
         this.places = places;
         this.volumes = volumes;
+        this.favorites = favorites;
         Rebuild();
     }
 
@@ -165,7 +169,13 @@ public sealed partial class NavigationView : UserControl
             if (!expanded.Contains(Key(volume, path)) || children.GetValueOrDefault(Key(volume, path)) is not { } names) return;
             foreach (var name in names) Collect(volume, CorePath.Child(path, name));
         }
-        if (!collapsedSections.Contains("Favorites")) foreach (var p in places.Where(p => !p.IsDrive)) Collect("local", p.Path);
+        // A favourite on a server that is not reachable keeps its row, pale, and is not opened into a tree.
+        bool Reachable(FavoriteFolder f) => f.At.Volume == "local" || volumes.Any(v => v.Id == f.At.Volume && v.IsOnline);
+        if (!collapsedSections.Contains("Favorites"))
+        {
+            foreach (var p in places.Where(p => !p.IsDrive)) Collect("local", p.Path);
+            foreach (var f in favorites.Where(Reachable)) Collect(f.At.Volume, f.At.Path);
+        }
         if (!collapsedSections.Contains("Drives")) foreach (var p in places.Where(p => p.IsDrive)) Collect("local", p.Path);
         if (!collapsedSections.Contains("Network")) foreach (var v in volumes.Where(v => v.IsOnline)) Collect(v.Id, "/");
         var here = visible.Where(r => r.Volume == currentVolume && Contains(r.Path, currentPath)).OrderByDescending(r => r.Path.Length).FirstOrDefault();
@@ -184,7 +194,14 @@ public sealed partial class NavigationView : UserControl
             {
                 var child = CorePath.Child(path, name);
                 Rows.Children.Add(Row(name, null, IsHere(volume, child), "folder", () => Open?.Invoke(volume, child, OpenIn.Own),
-                                      volume == "local" ? CorePath.Display(child) : child, depth + 1, (volume, child)));
+                                      volume == "local" ? CorePath.Display(child) : child, depth + 1, (volume, child),
+                                      menu =>
+                                      {
+                                          var already = Favorites.Contains([.. favorites], volume, child);
+                                          var item = new MenuFlyoutItem { Text = already ? "Remove from Favorites" : "Add to Favorites" };
+                                          item.Click += (_, _) => Favorite?.Invoke(volume, child, !already);
+                                          menu.Items.Add(item);
+                                      }));
                 Branch(volume, child, depth + 1);
             }
             if (hiddenCount.GetValueOrDefault(key) > 0) Rows.Children.Add(Note($"… and {hiddenCount[key]} more", depth + 1));
@@ -196,6 +213,22 @@ public sealed partial class NavigationView : UserControl
             {
                 Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
                 Branch("local", place.Path, 0);
+            }
+            foreach (var favorite in favorites)
+            {
+                var (on, path) = (favorite.At.Volume, favorite.At.Path);
+                var server = on == "local" ? null : volumes.FirstOrDefault(v => v.Id == on);
+                var reachable = Reachable(favorite);
+                Rows.Children.Add(Row(favorite.Name, server?.Protocol, reachable && IsHere(on, path), reachable ? "online" : "offline",
+                                      () => { if (reachable) Open?.Invoke(on, path, OpenIn.Own); },
+                                      on == "local" ? CorePath.Display(path) : (server?.Name ?? on) + ":" + path, 0, reachable ? (on, path) : null,
+                                      menu =>
+                                      {
+                                          var item = new MenuFlyoutItem { Text = "Remove from Favorites" };
+                                          item.Click += (_, _) => Favorite?.Invoke(on, path, false);
+                                          menu.Items.Add(item);
+                                      }, "favorite:" + Key(on, path)));
+                if (reachable) Branch(on, path, 0);
             }
         }
         if (Header("Drives"))

@@ -494,3 +494,9 @@
 - Checked: all core tests pass, 2 new (`CloudPlacesTests`); in the running app both navigations list iCloud Drive, Dropbox, OneDrive – Personal, and Dropbox opens into its folders. Not checked: see STATUS.
 - Seen while testing, not changed: the right pane's tab "xxTemp" points at a volume id that is no longer in `volumes.json` and shows "Unknown volume".
 - Core changed (`ProviderLocal`, `ServiceAPI` dispatcher): **Pending: Windows check** of `swift build` / `swift test`; Windows returns no cloud places, and its app should treat an unknown group as before.
+
+## 2026-12-13 — Windows app: mark all, program icons, own favourites, written on the Mac (Mac session)
+- Owner asked for the three Mac features in the Windows app. Written on the Mac, where neither .NET nor WinUI exists: **nothing of it was compiled or run.**
+- New `apps/windows/Dualis/FileIcons.cs` (shell icon by extension through `SHGetFileInfo`, drawn into a 32×32 bitmap, cache per extension, lookup off the UI thread) and `Favorites.cs` (list, rules and `windows-favorites.json`). Changed: `FileRow.cs` (`Icon`, `IconKey`), `PaneView.xaml` (icon column of 22 before the name), `PaneView.xaml.cs` (Ctrl+A / Ctrl+Shift+A, `MarkAll`, menu entries, icons after each listing), `NavigationView.xaml.cs` (favourite rows, menu entries, `Show` takes the favourites), `MainWindow.xaml.cs` (list, Ctrl+Shift+D, removal with a volume).
+- Checked on the Mac: only that the XAML is well-formed and brackets balance. No core change in this step.
+- **Pending on Windows:** build, fix compile errors, run the three features; plus the still open core check of `PaneCore` and `ProviderLocal` / `ServiceAPI` from the two entries above. Places most likely to need a fix: `WriteableBitmap.PixelBuffer.AsStream()` (needs the WindowsRuntime buffer extensions), the icon's alpha for old icons without an alpha channel, the name title now standing 22 px left of the names.

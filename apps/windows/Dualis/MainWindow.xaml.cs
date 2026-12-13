@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<JobRow> jobs = [];
     private IReadOnlyList<Place> places = [];
     private IReadOnlyList<VolumeInfo> volumes = [];
+    private List<FavoriteFolder> favorites = [];
 
     public MainWindow()
     {
@@ -63,6 +64,9 @@ public sealed partial class MainWindow : Window
             nav.Retry += volume => _ = VolumeCall("volumes.retry", volume);
             nav.Remove += volume => _ = RemoveVolume(volume);
             nav.Rename += volume => _ = Sheet(() => RenameVolume(volume));
+            nav.Favorite += SetFavorite;
+            pane.IsFavorite = (volume, path) => Favorites.Contains(favorites, volume, path);
+            pane.FavoriteRequested += SetFavorite;
             pane.TerminalRequested += OpenTerminal;
             pane.RemoteOpenRequested += (p, name, edit) => _ = OpenRemote(p, name, edit);
             nav.TreeChanged += SaveSession;
@@ -219,6 +223,7 @@ public sealed partial class MainWindow : Window
         await LoadPlaces();
 
         await AppSettings.Load();
+        favorites = await Favorites.Load();
         ApplyAppearance();
         hotkey = new GlobalHotkey(WinRT.Interop.WindowNative.GetWindowHandle(this));
         hotkey.Pressed += Summon;
@@ -281,6 +286,7 @@ public sealed partial class MainWindow : Window
                 VirtualKey.F2 when Held(VirtualKey.Menu) => () => { Activate(RightPane); RightNav.FocusCursor(); },
                 VirtualKey.M when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.MultiRename(core!, active, Root.XamlRoot, Root.ActualTheme)),
                 VirtualKey.Y when Held(VirtualKey.Control) => SyncFolders,
+                VirtualKey.D when Held(VirtualKey.Control) && Held(VirtualKey.Shift) => ToggleFavorite,
                 VirtualKey.D when Held(VirtualKey.Control) => () => _ = Sheet(() => Tools.Compare(core!, active, Other, Root.XamlRoot, Root.ActualTheme)),
                 _ => null,
             };
@@ -450,9 +456,31 @@ public sealed partial class MainWindow : Window
     {
         foreach (var pane in Panes)
         {
-            Nav(pane).Show(places, volumes);
+            Nav(pane).Show(places, volumes, favorites);
             Nav(pane).Follow(pane.Volume, pane.Path);
         }
+    }
+
+    /// Adds or removes one of the user's own favourite folders and shows the list in both navigations.
+    private void SetFavorite(string volume, string path, bool add)
+    {
+        var name = CorePath.LastComponent(path);
+        if (name.Length == 0) name = volume == "local" ? CorePath.Display(path) : volumes.FirstOrDefault(v => v.Id == volume)?.Name ?? volume;
+        favorites = add ? Favorites.Add(favorites, volume, path, name) : Favorites.Remove(favorites, volume, path);
+        Favorites.Save(favorites);
+        ShowNavigation();
+        active.ShowMessage(add ? "Added to Favorites." : "Removed from Favorites.");
+    }
+
+    /// Ctrl+Shift+D: the active pane's folder becomes a favourite, or stops being one.
+    private void ToggleFavorite()
+    {
+        if (active.Volume.StartsWith(PaneView.ArchivePrefix, StringComparison.Ordinal) || (active.IsLocal && active.Path == CorePath.Root))
+        {
+            active.ShowMessage("This place cannot be a favourite.");
+            return;
+        }
+        SetFavorite(active.Volume, active.Path, !Favorites.Contains(favorites, active.Volume, active.Path));
     }
 
     private async Task LoadPlaces()
@@ -862,6 +890,13 @@ public sealed partial class MainWindow : Window
         var home = CorePath.FromNative(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         foreach (var pane in Panes.Where(p => p.Volume == volume.Id)) _ = pane.Navigate(home, null, takeFocus: false, volume: "local");
         await VolumeCall("volumes.remove", volume);
+        // A favourite on a volume that no longer exists could never be opened again.
+        if (favorites.Any(f => f.At.Volume == volume.Id))
+        {
+            favorites = Favorites.RemoveVolume(favorites, volume.Id);
+            Favorites.Save(favorites);
+            ShowNavigation();
+        }
     }
 
     // MARK: Transfers strip
