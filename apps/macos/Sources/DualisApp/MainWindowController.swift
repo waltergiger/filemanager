@@ -10,6 +10,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
     private let sessionStore = Store<Session>(url: SettingsStore.supportDir.appendingPathComponent("session.json"))
     /// One navigation per pane, same index: the left one drives the left pane, the right one the right pane.
     private(set) var sidebars: [SidebarView] = []
+    private var favorites = FavoriteFolders()
     private var groupBars: [ColorView] = []
     private var sidebarWidths: [NSLayoutConstraint] = []
     private var paneSplit: NSLayoutConstraint?
@@ -61,6 +62,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         activeIndex = min(session.activePane, 1)
 
         sidebars = [makeSidebar(for: 0, stateFile: "sidebar.json"), makeSidebar(for: 1, stateFile: "sidebar-right.json")]
+        Task { @MainActor [weak self] in self?.showFavorites(await FavoritesStore.shared.load()) }
+        FileIcons.shared.onChange = { [weak self] in self?.panes.forEach { $0.iconsChanged() } }
         let leftBox = ColorView(Palette.bg1), rightBox = ColorView(Palette.bg1)
         leftBox.addSubview(sidebars[0])
         let footLine = ColorView(Palette.line)
@@ -237,8 +240,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         }
         sidebar.onConnect = { [weak self] in self?.showConnect() }
         sidebar.onRetry = { [weak self] id in Task { await self?.service.retryVolume(id) } }
-        sidebar.onRemove = { [weak self] id in Task { await self?.service.removeVolume(id) } }
+        sidebar.onRemove = { [weak self] id in
+            Task { @MainActor in
+                await self?.service.removeVolume(id)
+                self?.changeFavorites { $0.removeAll(onVolume: id) }
+            }
+        }
         sidebar.onRename = { [weak self] status in self?.promptVolumeName(status) }
+        sidebar.onFavorite = { [weak self] path, on in self?.paneSetFavorite(path, on) }
         return sidebar
     }
 
@@ -395,6 +404,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
             self?.activePane.navigate(to: VFSPath(volume: record.id, path: record.path))
             self?.focusActive()
         }
+    }
+
+    func paneIsFavorite(_ folder: VFSPath) -> Bool { favorites.contains(folder) }
+
+    /// The folder the active pane shows becomes a favourite, or stops being one.
+    func toggleFavoriteOfActivePane() {
+        let folder = activePane.current
+        guard folder.archiveFile == nil else { return activePane.flash("A folder inside an archive cannot be a favourite.") }
+        let on = !favorites.contains(folder)
+        paneSetFavorite(folder, on)
+        activePane.flash(on ? "Added to Favorites." : "Removed from Favorites.")
+    }
+
+    func paneSetFavorite(_ folder: VFSPath, _ on: Bool) {
+        changeFavorites { if on { $0.add(folder) } else { $0.remove(folder) } }
+    }
+
+    private func changeFavorites(_ edit: @escaping @Sendable (inout FavoriteFolders) -> Void) {
+        Task { @MainActor in showFavorites(await FavoritesStore.shared.change(edit)) }
+    }
+
+    private func showFavorites(_ new: FavoriteFolders) {
+        favorites = new
+        sidebars.forEach { $0.favorites = new.items }
     }
 
     func paneLabel(for path: VFSPath) -> String {

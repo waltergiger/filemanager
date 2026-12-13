@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 - **Version:** 1.0.0 (file `VERSION`; tag `v1.0.0`). The build number is the commit count.
 - **Phase:** M0–M5 implemented, except Finder exposure (D30); NFS added afterwards (D32). All roadmap milestones are done; what is left are the known gaps and the unchecked items below.
@@ -40,6 +40,10 @@ _Last updated: 2026-12-12_
 - **Works (framed tabs):** every tab is a framed chip, the active one with the accent colour; a close ✕ appears under the pointer on tabs that may be closed (not on pinned tabs or a pane's last tab).
 - **Works (Mac app, own tab names, 2026-12-12):** Rename Tab… in a tab's menu or under File; a tab with a name of its own is shown with ` *`, an empty name brings the folder's name back. The legend "* Custom Name" stands above the theme switch in the left navigation. The name is kept in `session.json` (`title`).
 - **Works (Mac app, pinned tabs keep their folder, 2026-12-12):** changing folder in a pinned tab (Enter, parent, path bar, navigation) opens an unpinned tab right beside it and leaves the pinned one where it was (rule: `PaneSession.navigate`, D52).
+- **Works (Mac app, mark all, 2026-12-13):** Edit › Select All (⌘A) or Ctrl+A marks every row of the active pane except ".."; Edit › Deselect All (⇧⌘A) or Ctrl+Shift+A clears the marks. F5, F6, F8, cut/copy and drag then act on the marked rows as before.
+- **Works (Mac app, program icons, 2026-12-13):** a file row shows the icon of the program that opens its type by default (looked up once per extension, off the main thread, D54); folders, links and types without a program keep the symbols. Works on every volume type, since only the extension is used.
+- **Works (Mac app, own favourites, 2026-12-13):** a folder becomes a favourite through Go › Add or Remove Favorite (⌘D, the active pane's folder), the pane's right-click menu (the folder row, or the pane's folder on the empty area) or a folder row's menu in a navigation; "Remove from Favorites" in the same places and on the favourite itself. Favourites follow Home, Desktop, Documents, Downloads in both navigations, open into a tree like them, may sit on a network volume (pale while it is offline) and are kept in `favorites.json` (D53). The four fixed places cannot be removed.
+- **Not checked (Mac app, 2026-12-13):** the right-click entries for favourites in pane and navigation, a favourite on a network volume, removing a volume that has favourites, ⌘A/⇧⌘A/⌘D as keys (only their menu items and Ctrl+A were run), the copy after mark all (only up to the sheet "Copy 18 items"), program icons in light mode and after changing a default program (needs a restart). The Windows app has none of the three yet.
 - **Works (tabs wrap):** tabs that no longer fit in one line continue on the next; the tab bar grows, the pane keeps its width (rule: `PaneCore.TabFlow`).
 - **Works (column choice):** right-click on the column header, or View › Columns for the active pane: Ext, Size, Modified and Attr can be hidden per pane; Name always stays.
 - **Works (connect sheet, saved servers):** below the fields: favourites, then the five servers connected last. A click fills the fields (and keeps the volume's id, so connecting again updates the volume instead of adding a second one); the star keeps a server permanently; right-click forgets it. Stored in `servers.json` without any secret.

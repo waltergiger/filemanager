@@ -22,6 +22,8 @@ protocol PaneHost: AnyObject {
     var cutPaths: Set<VFSPath> { get }
     func paneTabDropped(from source: TabBarView, tab: Int, onto pane: PaneViewController, slot: Int)
     func paneOpenRemote(_ file: VFSPath, from pane: PaneViewController)
+    func paneIsFavorite(_ folder: VFSPath) -> Bool
+    func paneSetFavorite(_ folder: VFSPath, _ on: Bool)
 }
 
 final class FileTableView: NSTableView {
@@ -68,6 +70,15 @@ final class FileTableView: NSTableView {
     @objc func cut(_ sender: Any?) { onClipboard?(#selector(cut(_:))) }
     @objc func copy(_ sender: Any?) { onClipboard?(#selector(copy(_:))) }
     @objc func paste(_ sender: Any?) { onClipboard?(#selector(paste(_:))) }
+    /// The list has one cursor row; "select all" means marking, which is what the F-keys act on.
+    var onMarkAll: ((Bool) -> Void)?
+    override func selectAll(_ sender: Any?) { onMarkAll?(true) }
+    override func deselectAll(_ sender: Any?) { onMarkAll?(false) }
+    /// NSTableView switches both menu items off for a list with a single selection, which this one is.
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(selectAll(_:)) || item.action == #selector(deselectAll(_:)) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
 
     override func keyDown(with event: NSEvent) {
         if keyHandler?(event) != true { super.keyDown(with: event) }
@@ -221,6 +232,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         table.keyHandler = { [weak self] in self?.handleKey($0) ?? false }
         table.menuProvider = { [weak self] in self?.contextMenu(row: $0) }
         table.onSlowClick = { [weak self] in self?.beginRename(row: $0) }
+        table.onMarkAll = { [weak self] in self?.markAll($0) }
         table.onClipboard = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -516,7 +528,10 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let cmd = event.modifierFlags.contains(.command)
+        let ctrl = event.modifierFlags.contains(.control)
         switch event.keyCode {
+        // Ctrl+A as on Windows; ⌘A and ⇧⌘A arrive through the Edit menu.
+        case 0 where ctrl: markAll(!event.modifierFlags.contains(.shift))
         case 36, 76: openCursor()
         case 51: goParent()
         case 126 where cmd: goParent()
@@ -556,6 +571,22 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             table.scrollRowToVisible(row + 1)
         }
         updateStatus()
+    }
+
+    func markAll(_ on: Bool) {
+        marked = on ? Set(entries.map(\.name).filter { $0 != Self.parentName }) : []
+        let cursor = table.selectedRow
+        table.reloadData()
+        if entries.indices.contains(cursor) { table.selectRowIndexes([cursor], byExtendingSelection: false) }
+        updateStatus()
+    }
+
+    /// A program icon arrived; only the name cells on screen need it.
+    func iconsChanged() {
+        let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
+        let visible = table.rows(in: table.visibleRect)
+        guard column >= 0, visible.length > 0 else { return }
+        table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<visible.location + visible.length), columnIndexes: [column])
     }
 
     // MARK: Columns
@@ -718,6 +749,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         let folder = single?.isDirectory == true ? here.appending(single!.name) : here
         add("Open Terminal Here", key: "F9") { [weak self] in self?.openTerminal(in: folder) }
+        // On a folder row: that folder. Anywhere else: the folder the pane shows. Not inside archives, which are files.
+        if folder.archiveFile == nil, names.count <= 1 {
+            let isFavorite = host?.paneIsFavorite(folder) ?? false
+            add(isFavorite ? "Remove from Favorites" : "Add to Favorites") { [weak self] in self?.host?.paneSetFavorite(folder, !isFavorite) }
+        }
         menu.addItem(.separator())
         add("Refresh", key: "⌘R") { [weak self] in self?.reload() }
         return menu
@@ -791,8 +827,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             text = e.isDirectory ? e.name : e.stem
             color = pale ? Palette.off : isMarked ? Palette.mark : e.isDirectory ? Palette.fg0 : Palette.fg2
             if e.isDirectory { font = Fonts.list(bold: true) }
-            cell.setIcon(e.isDirectory ? (e.isLink ? "folder.badge.gearshape" : "folder.fill") : (e.isLink ? "link" : "doc"),
-                         tint: e.isDirectory && !pale ? Palette.link : Palette.off)
+            if !e.isDirectory, !e.isLink, let program = FileIcons.shared.icon(forExtension: e.ext) {
+                cell.setImage(program, faded: pale)
+            } else {
+                cell.setIcon(e.isDirectory ? (e.isLink ? "folder.badge.gearshape" : "folder.fill") : (e.isLink ? "link" : "doc"),
+                             tint: e.isDirectory && !pale ? Palette.link : Palette.off)
+            }
         case "ext": text = e.ext
         case "size": text = e.isDirectory ? "<DIR>" : Format.size(e.size)
         case "modified": text = isParent || e.modified == 0 ? "" : Self.dateFormatter.string(from: Date(timeIntervalSince1970: e.modified))
@@ -838,7 +878,7 @@ final class FileCell: NSTableCellView {
         leading = field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8)
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8), icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: 16), icon.heightAnchor.constraint(equalToConstant: 16),
             leading, field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             field.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -852,6 +892,15 @@ final class FileCell: NSTableCellView {
         }
         icon.image = Self.symbols[name]
         icon.contentTintColor = tint
+        icon.alphaValue = 1
+        icon.isHidden = false
+        leading.constant = 30
+    }
+
+    func setImage(_ image: NSImage, faded: Bool) {
+        icon.image = image
+        icon.contentTintColor = nil
+        icon.alphaValue = faded ? 0.45 : 1
         icon.isHidden = false
         leading.constant = 30
     }

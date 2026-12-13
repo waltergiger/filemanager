@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Cut", #selector(NSText.cut(_:)), "x", appTarget: true), item("Copy", #selector(NSText.copy(_:)), "c", appTarget: true),
             item("Paste", #selector(NSText.paste(_:)), "v", appTarget: true), .separator(),
             item("Select All", #selector(NSResponder.selectAll(_:)), "a", appTarget: true),
+            item("Deselect All", #selector(NSTableView.deselectAll(_:)), "a", [.command, .shift], appTarget: true),
         ])
         menu("View", [
             item("Refresh", #selector(refresh), "r"),
@@ -107,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Home", #selector(goHome), "h", [.command, .shift]),
             item("Other Pane", #selector(otherPane), "\t", []),
             item("Sidebar", #selector(goSidebar), "s", [.command, .option]),
+            .separator(),
+            item("Add or Remove Favorite", #selector(toggleFavorite), "d"),
         ])
         menu("Tools", [
             item("Find Files…", #selector(findFiles), String(UnicodeScalar(NSF7FunctionKey)!), [.option]),
@@ -127,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func renameTab() { main.activePane.renameTab() }
     @objc private func terminalHere() { main.activePane.openTerminal() }
     @objc private func connect() { main.showConnect() }
+    @objc private func toggleFavorite() { main.toggleFavoriteOfActivePane() }
     @objc private func findFiles() { main.showFind() }
     @objc private func multiRename() { main.showMultiRename() }
     @objc private func syncFolders() { main.showSync() }

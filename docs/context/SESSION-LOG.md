@@ -481,3 +481,11 @@
 - Checked against the code by search: protocol signatures, retry steps, socket mode and peer check, named-pipe peer check, plugin owner check, rclone on loopback, WebDAV redirect refusal, hotkey calls, that no job persistence, speed limit, SCP or command palette exists. Not checked: the mermaid diagrams as rendered; Windows-side statements are taken from STATUS and WINDOWS.md, not from a run.
 - `AGENTS.md`: the pointer to the file no longer says "proposed". No code changed, no new decision.
 
+## 2026-12-13 — Mac app: mark all, program icons, own favourites (Mac session)
+- Mark all: `FileTableView` answers `selectAll` / `deselectAll` by marking (⌘A, ⇧⌘A through the Edit menu; Ctrl+A, Ctrl+Shift+A as keys). The menu items had to be enabled by hand, NSTableView switches them off for a single-selection list.
+- Program icons: new `FileIcons` (per-extension cache, lookup off the main thread, one redraw of the visible name cells when icons arrive), D54.
+- Favourites: new `PaneCore/FavoriteFolders` with 7 tests; Mac side `FavoritesStore` (`favorites.json`), a row kind in `SidebarView`, entries in the pane and navigation menus, Go › Add or Remove Favorite (⌘D), D53.
+- Checked: core 146 tests pass; in the running app on scratch folders: program icons for pdf, txt, html, xlsx, png and the plain symbol for an unknown type; Ctrl+A marking 18 of 18 (not ".."), Edit › Deselect All and Select All, F5 then offering "Copy 18 items"; Go › Add or Remove Favorite adding the folder to both navigations and to `favorites.json`, and removing it again. Not checked: see STATUS.
+- The user's `session.json`, `settings.json`, `sidebar.json` were swapped for the test and restored; the test `favorites.json` was deleted. Dualis now runs from this build.
+- Core changed (`PaneCore` only, plain Swift): **Pending: Windows check** of `swift build` / `swift test`. The Windows app does not have these three features yet.
+

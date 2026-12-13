@@ -84,10 +84,14 @@ final class SidebarView: NSView, NSMenuDelegate {
     var onRetry: (String) -> Void = { _ in }
     var onRemove: (String) -> Void = { _ in }
     var onRename: (VolumeStatus) -> Void = { _ in }
+    var onFavorite: (VFSPath, Bool) -> Void = { _, _ in }
+    /// Folders the user added to Favorites; the fixed places (Home, Desktop, …) are not part of it.
+    var favorites: [FavoriteFolders.Item] = [] { didSet { if favorites != oldValue { render() } } }
 
     private enum Item {
         case section(key: String, title: String)
         case place(LocalPlace)
+        case favorite(String)
         case volume(VolumeStatus)
         case folder(String)
         case note(String)
@@ -105,7 +109,7 @@ final class SidebarView: NSView, NSMenuDelegate {
             case .section(_, let title): title
             case .place(let p): p.name
             case .volume(let s): s.record.displayName
-            case .folder(let n), .note(let n): n
+            case .folder(let n), .note(let n), .favorite(let n): n
             }
         }
         /// Survives a redraw so the cursor stays on the same thing when rows above it come and go.
@@ -113,6 +117,7 @@ final class SidebarView: NSView, NSMenuDelegate {
             switch item {
             case .section(let key, _): "s|" + key
             case .place: "p|" + (path?.path ?? "")
+            case .favorite: "u|\(path?.volume ?? "")|\(path?.path ?? "")"
             case .volume(let s): "v|" + s.id
             case .folder: "f|\(path?.volume ?? "")|\(path?.path ?? "")"
             case .note: ""
@@ -254,6 +259,12 @@ final class SidebarView: NSView, NSMenuDelegate {
                 out.append(Row(item: .place(place), path: path, canExpand: true))
                 branch(path, depth: 1)
             }
+            for favorite in favorites {
+                // A favourite on a server that is not reachable keeps its row but is not opened into a tree.
+                let reachable = favorite.path.volume == VFSPath.localVolume || volumes.contains { $0.id == favorite.path.volume && $0.state.isOnline }
+                out.append(Row(item: .favorite(favorite.name), path: favorite.path, canExpand: reachable))
+                if reachable { branch(favorite.path, depth: 1) }
+            }
         }
         section("volumes", "VOLUMES") {
             for place in places where place.group != .favorite {
@@ -367,7 +378,7 @@ final class SidebarView: NSView, NSMenuDelegate {
             switch row.item {
             case .place(let p): title = p.name
             case .volume(let s): title = s.record.displayName
-            case .folder(let n): title = n
+            case .folder(let n), .favorite(let n): title = n
             default: break
             }
             line.addArrangedSubview(chevron(open: expanded.contains(path), index: index, label: title))
@@ -390,6 +401,15 @@ final class SidebarView: NSView, NSMenuDelegate {
             b.image = NSImage(systemSymbolName: place.group == .favorite ? "folder" : "internaldrive", accessibilityDescription: nil)
             b.contentTintColor = Palette.fg1
             b.toolTip = place.path
+        case .favorite(let name):
+            let local = row.path?.volume == VFSPath.localVolume
+            let color = row.canExpand ? Palette.fg1 : Palette.off
+            b.attributedTitle = NSAttributedString(string: name, attributes: [.font: Fonts.ui(), .foregroundColor: color])
+            b.image = NSImage(systemSymbolName: local ? "folder" : "externaldrive.connected.to.line.below", accessibilityDescription: nil)
+            b.contentTintColor = color
+            b.toolTip = row.path.map { path in
+                local ? path.path : "\(volumes.first { $0.id == path.volume }?.record.displayName ?? path.volume):\(path.path)"
+            }
         case .folder(let name):
             b.attributedTitle = NSAttributedString(string: name, attributes: [.font: Fonts.ui(delta: -1), .foregroundColor: Palette.fg2])
             b.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .regular))
@@ -697,6 +717,17 @@ final class SidebarView: NSView, NSMenuDelegate {
         if isLocal || record?.proto == .sftp { add(isLocal ? "Open Terminal Here" : "Open SSH Session", #selector(menuTerminal)) }
         add("Copy Path", #selector(menuCopyPath))
 
+        switch row.item {
+        case .favorite:
+            menu.addItem(.separator())
+            add("Remove from Favorites", #selector(menuUnfavorite))
+        case .folder:
+            menu.addItem(.separator())
+            let already = favorites.contains { $0.path == path }
+            add(already ? "Remove from Favorites" : "Add to Favorites", already ? #selector(menuUnfavorite) : #selector(menuFavorite))
+        default: break
+        }
+
         if case .volume(let status) = row.item {
             add("Copy Address", #selector(menuCopyAddress))
             menu.addItem(.separator())
@@ -743,6 +774,12 @@ final class SidebarView: NSView, NSMenuDelegate {
             switch action {
             case .newFolder: return true
             case .copyToActivePane: return place.group == .favorite ? true : nil
+            default: return nil
+            }
+        case .favorite:
+            // The favourite is a pointer; renaming, moving or deleting the folder behind it is done on the folder itself.
+            switch action {
+            case .newFolder, .copyToActivePane: return row.canExpand
             default: return nil
             }
         case .volume(let status):
@@ -817,6 +854,9 @@ final class SidebarView: NSView, NSMenuDelegate {
     @objc private func menuRenameVolume() {
         if case .volume(let status)? = menuRow?.item { onRename(status) }
     }
+
+    @objc private func menuFavorite() { menuRow?.path.map { onFavorite($0, true) } }
+    @objc private func menuUnfavorite() { menuRow?.path.map { onFavorite($0, false) } }
 
     @objc private func menuRemove() {
         if case .volume(let status)? = menuRow?.item { onRemove(status.id) }
