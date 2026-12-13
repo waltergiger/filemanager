@@ -65,6 +65,15 @@ public sealed partial class PaneView : UserControl
         InitializeComponent();
         GotFocus += (_, _) => Entered?.Invoke(this);
         AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Entered?.Invoke(this)), true);
+        // Shift+click and Ctrl+click mark. The list moves its cursor on its own between press and tap, so the
+        // cursor is noted at the press and the marks are set at the tap.
+        FileList.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            extending = Down(VirtualKey.Shift) || Down(VirtualKey.Control);
+            pressCursor = FileList.SelectedIndex;
+        }), true);
+        FileList.Tapped += FileList_Tapped;
+        FileList.SelectionChanged += (_, _) => { if (!extending) gesture.Reset(); };
         FileIcons.Arrived += key =>
         {
             if (FileIcons.Cached(key) is not { } icon) return;
@@ -83,6 +92,42 @@ public sealed partial class PaneView : UserControl
         }
         foreach (var key in missing) FileIcons.Want(key, DispatcherQueue);
     }
+
+    private readonly MarkGesture gesture = new();
+    // True while a Shift or Ctrl gesture moves the cursor; any other move of the cursor ends the range.
+    private bool extending;
+    private int pressCursor = -1;
+
+    private void FileList_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        bool shift = Down(VirtualKey.Shift), control = Down(VirtualKey.Control);
+        if (shift == control || (e.OriginalSource as FrameworkElement)?.DataContext is not FileRow row)
+        {
+            extending = false;
+            return;
+        }
+        var index = rows.IndexOf(row);
+        if (shift) gesture.Extend(pressCursor, index, rows); else gesture.Toggle(pressCursor, index, rows);
+        // In a single-selection list Ctrl+click takes the cursor off the row; it belongs on the row clicked.
+        FileList.SelectedIndex = index;
+        extending = false;
+        UpdateStatus();
+    }
+
+    /// Shift with a key that moves the cursor marks everything it passes.
+    private void ExtendMarks(int target)
+    {
+        if (rows.Count == 0) return;
+        target = Math.Clamp(target, 0, rows.Count - 1);
+        gesture.Extend(FileList.SelectedIndex, target, rows);
+        extending = true;
+        FileList.SelectedIndex = target;
+        extending = false;
+        FocusCursor();
+        UpdateStatus();
+    }
+
+    private int PageRows => Math.Max(1, (int)(FileList.ActualHeight / Math.Max(1, AppSettings.RowHeight)) - 1);
 
     /// Says whether a folder is one of the user's favourites; set by the window, which keeps the list.
     public Func<string, string, bool>? IsFavorite { get; set; }
@@ -152,6 +197,7 @@ public sealed partial class PaneView : UserControl
         leftOut = hiddenLeftOut;
         Path = target;
         rows = listed;
+        gesture.Reset();
         foreach (var row in rows) row.Layout = columns;
         ShowIcons();
         ShowCut();
@@ -725,6 +771,8 @@ public sealed partial class PaneView : UserControl
 
     // MARK: Keys
 
+    private static bool ShiftOnly => Down(VirtualKey.Shift) && !Down(VirtualKey.Control) && !Down(VirtualKey.Menu);
+
     private static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -739,6 +787,24 @@ public sealed partial class PaneView : UserControl
                 break;
             case VirtualKey.L when Down(VirtualKey.Control):
                 EditPath();
+                break;
+            case VirtualKey.Down when ShiftOnly:
+                ExtendMarks(FileList.SelectedIndex + 1);
+                break;
+            case VirtualKey.Up when ShiftOnly:
+                ExtendMarks(FileList.SelectedIndex - 1);
+                break;
+            case VirtualKey.Home when ShiftOnly:
+                ExtendMarks(0);
+                break;
+            case VirtualKey.End when ShiftOnly:
+                ExtendMarks(rows.Count - 1);
+                break;
+            case VirtualKey.PageUp when ShiftOnly:
+                ExtendMarks(FileList.SelectedIndex - PageRows);
+                break;
+            case VirtualKey.PageDown when ShiftOnly:
+                ExtendMarks(FileList.SelectedIndex + PageRows);
                 break;
             case VirtualKey.A when Down(VirtualKey.Control):
                 MarkAll(!Down(VirtualKey.Shift));
@@ -849,6 +915,7 @@ public sealed partial class PaneView : UserControl
     public void MarkAll(bool on)
     {
         foreach (var row in rows) if (!row.IsParent) row.IsMarked = on;
+        gesture.Reset();
         UpdateStatus();
     }
 

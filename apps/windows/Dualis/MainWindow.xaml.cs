@@ -490,7 +490,7 @@ public sealed partial class MainWindow : Window
         {
             var reply = await core.CallAsync("places.list");
             var listed = reply.EnumerateArray().Select(p => new Place(p.GetProperty("name").GetString() ?? "", p.GetProperty("path").GetString() ?? "",
-                                                                       p.GetProperty("group").GetString() == "volume")).ToList();
+                                                                       p.GetProperty("group").GetString() == "volume", p.GetProperty("group").GetString() == "cloud")).ToList();
             if (listed.SequenceEqual(places)) return;
             places = listed;
             ShowNavigation();

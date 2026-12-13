@@ -19,6 +19,28 @@ public enum LocalVolumes {
             let label = WinPath.volumeLabel(drive)
             out.append(LocalPlace(name: label.isEmpty ? drive : "\(label) (\(drive))", path: "/" + drive, group: .volume))
         }
+        return out + cloudPlaces(home: home, environment: ProcessInfo.processInfo.environment)
+    }
+
+    /// Cloud services that keep a synchronised folder on this PC. OneDrive says where its folders are in the
+    /// environment; Dropbox, iCloud Drive and an older Google Drive sit in the user's folder under fixed names.
+    /// Google Drive for desktop is a drive letter and is already among the drives.
+    static func cloudPlaces(home: String, environment: [String: String]) -> [LocalPlace] {
+        var out: [LocalPlace] = []
+        func add(_ name: String, _ path: String) {
+            guard !out.contains(where: { $0.path.lowercased() == path.lowercased() }), WinPath.attributes(path) != nil else { return }
+            out.append(LocalPlace(name: name, path: path, group: .cloud))
+        }
+        add("iCloud Drive", home + "/iCloudDrive")
+        add("Dropbox", home + "/Dropbox")
+        add("Google Drive", home + "/Google Drive")
+        // A work account's folder is called "OneDrive - Company"; the folder's own name tells them apart.
+        for key in ["OneDriveConsumer", "OneDriveCommercial", "OneDrive"] {
+            guard let native = environment[key], !native.isEmpty else { continue }
+            var path = WinPath.vfs(fromNative: native)
+            while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+            add(path.split(separator: "/").last.map(String.init) ?? "OneDrive", path)
+        }
         return out
     }
     #else

@@ -9,7 +9,7 @@ using Windows.UI.Text;
 namespace Dualis;
 
 /// A place on this PC: one of the user's folders or a drive.
-public sealed record Place(string Name, string Path, bool IsDrive);
+public sealed record Place(string Name, string Path, bool IsDrive, bool IsCloud = false);
 
 /// A mapped network volume as the core reports it.
 public sealed record VolumeInfo(string Id, string Name, string Protocol, string Url, string State, string? Detail)
@@ -173,10 +173,11 @@ public sealed partial class NavigationView : UserControl
         bool Reachable(FavoriteFolder f) => f.At.Volume == "local" || volumes.Any(v => v.Id == f.At.Volume && v.IsOnline);
         if (!collapsedSections.Contains("Favorites"))
         {
-            foreach (var p in places.Where(p => !p.IsDrive)) Collect("local", p.Path);
+            foreach (var p in places.Where(p => !p.IsDrive && !p.IsCloud)) Collect("local", p.Path);
             foreach (var f in favorites.Where(Reachable)) Collect(f.At.Volume, f.At.Path);
         }
         if (!collapsedSections.Contains("Drives")) foreach (var p in places.Where(p => p.IsDrive)) Collect("local", p.Path);
+        if (!collapsedSections.Contains("Cloud")) foreach (var p in places.Where(p => p.IsCloud)) Collect("local", p.Path);
         if (!collapsedSections.Contains("Network")) foreach (var v in volumes.Where(v => v.IsOnline)) Collect(v.Id, "/");
         var here = visible.Where(r => r.Volume == currentVolume && Contains(r.Path, currentPath)).OrderByDescending(r => r.Path.Length).FirstOrDefault();
         bool IsHere(string volume, string path) => here.Volume == volume && here.Path == path;
@@ -209,7 +210,7 @@ public sealed partial class NavigationView : UserControl
 
         if (Header("Favorites"))
         {
-            foreach (var place in places.Where(p => !p.IsDrive))
+            foreach (var place in places.Where(p => !p.IsDrive && !p.IsCloud))
             {
                 Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
                 Branch("local", place.Path, 0);
@@ -234,6 +235,15 @@ public sealed partial class NavigationView : UserControl
         if (Header("Drives"))
         {
             foreach (var place in places.Where(p => p.IsDrive))
+            {
+                Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
+                Branch("local", place.Path, 0);
+            }
+        }
+        // The folders cloud services keep on this PC (OneDrive, Dropbox, iCloud Drive, …); absent when there are none (D55).
+        if (places.Any(p => p.IsCloud) && Header("Cloud"))
+        {
+            foreach (var place in places.Where(p => p.IsCloud))
             {
                 Rows.Children.Add(Row(place.Name, null, IsHere("local", place.Path), "online", () => Open?.Invoke("local", place.Path, OpenIn.Own), CorePath.Display(place.Path), 0, ("local", place.Path)));
                 Branch("local", place.Path, 0);

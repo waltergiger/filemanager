@@ -33,6 +33,8 @@ final class FileTableView: NSTableView {
     var menuProvider: ((Int) -> NSMenu?)?
     var onSlowClick: ((Int) -> Void)?
     var onClipboard: ((Selector) -> Void)?
+    /// A click with ⇧ (true: a range) or ⌘ (false: one row in or out) on a row; it marks instead of moving a selection.
+    var onMarkClick: ((Int, Bool) -> Void)?
 
     private var lastClick: (row: Int, time: TimeInterval)?
     private var renameTimer: Timer?
@@ -47,6 +49,12 @@ final class FileTableView: NSTableView {
         renameTimer?.invalidate()
         let point = convert(event.locationInWindow, from: nil)
         let row = self.row(at: point), column = self.column(at: point)
+        let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if row >= 0, held == .shift || held == .command {
+            window?.makeFirstResponder(self)
+            onMarkClick?(row, held == .shift)
+            return
+        }
         let candidate = row >= 0 && SlowClick.startsRename(
             onCursorRow: row == selectedRow, paneHadFocus: window?.firstResponder === self,
             onName: column >= 0 && tableColumns[column].identifier.rawValue == "name",
@@ -233,6 +241,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         table.menuProvider = { [weak self] in self?.contextMenu(row: $0) }
         table.onSlowClick = { [weak self] in self?.beginRename(row: $0) }
         table.onMarkAll = { [weak self] in self?.markAll($0) }
+        table.onMarkClick = { [weak self] row, range in self?.markClick(row: row, range: range) }
         table.onClipboard = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -529,9 +538,17 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private func handleKey(_ event: NSEvent) -> Bool {
         let cmd = event.modifierFlags.contains(.command)
         let ctrl = event.modifierFlags.contains(.control)
+        let shiftOnly = event.modifierFlags.intersection([.command, .shift, .option, .control]) == .shift
         switch event.keyCode {
         // Ctrl+A as on Windows; ⌘A and ⇧⌘A arrive through the Edit menu.
         case 0 where ctrl: markAll(!event.modifierFlags.contains(.shift))
+        // ⇧ with a key that moves the cursor marks everything it passes.
+        case 125 where shiftOnly: extendMarks(to: table.selectedRow + 1)
+        case 126 where shiftOnly: extendMarks(to: table.selectedRow - 1)
+        case 115 where shiftOnly: extendMarks(to: 0)
+        case 119 where shiftOnly: extendMarks(to: entries.count - 1)
+        case 116 where shiftOnly: extendMarks(to: max(0, table.selectedRow - pageRows))
+        case 121 where shiftOnly: extendMarks(to: min(entries.count - 1, table.selectedRow + pageRows))
         case 36, 76: openCursor()
         case 51: goParent()
         case 126 where cmd: goParent()
@@ -570,6 +587,40 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             table.selectRowIndexes([row + 1], byExtendingSelection: false)
             table.scrollRowToVisible(row + 1)
         }
+        updateStatus()
+    }
+
+    private var gesture = MarkGesture()
+    // True while this pane itself moves the cursor as part of a range; any other move ends the range.
+    private var extending = false
+
+    private var pageRows: Int { max(1, Int(table.visibleRect.height / max(1, table.rowHeight + table.intercellSpacing.height)) - 1) }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        if !extending { gesture.reset() }
+    }
+
+    private func extendMarks(to target: Int) {
+        guard entries.indices.contains(target) else { return }
+        gesture.extend(cursor: table.selectedRow, to: target, names: entries.map(\.name), marked: &marked, unmarkable: Self.parentName)
+        showMarks(cursor: target)
+    }
+
+    private func markClick(row: Int, range: Bool) {
+        guard range else {
+            gesture.toggle(cursor: table.selectedRow, row: row, names: entries.map(\.name), marked: &marked, unmarkable: Self.parentName)
+            showMarks(cursor: row)
+            return
+        }
+        extendMarks(to: row)
+    }
+
+    private func showMarks(cursor: Int) {
+        extending = true
+        table.reloadData()
+        table.selectRowIndexes([cursor], byExtendingSelection: false)
+        table.scrollRowToVisible(cursor)
+        extending = false
         updateStatus()
     }
 
