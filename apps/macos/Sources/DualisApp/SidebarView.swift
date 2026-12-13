@@ -267,10 +267,20 @@ final class SidebarView: NSView, NSMenuDelegate {
             }
         }
         section("volumes", "VOLUMES") {
-            for place in places where place.group != .favorite {
+            for place in places where place.group == .volume {
                 let path = VFSPath(path: place.path)
                 out.append(Row(item: .place(place), path: path, canExpand: true))
                 branch(path, depth: 1)
+            }
+        }
+        let clouds = places.filter { $0.group == .cloud }
+        if !clouds.isEmpty {
+            section("cloud", "CLOUD") {
+                for place in clouds {
+                    let path = VFSPath(path: place.path)
+                    out.append(Row(item: .place(place), path: path, canExpand: true))
+                    branch(path, depth: 1)
+                }
             }
         }
         section("network", "NETWORK · PERMANENT") {
@@ -398,7 +408,12 @@ final class SidebarView: NSView, NSMenuDelegate {
         switch row.item {
         case .place(let place):
             b.attributedTitle = NSAttributedString(string: place.name, attributes: [.font: Fonts.ui(), .foregroundColor: Palette.fg1])
-            b.image = NSImage(systemSymbolName: place.group == .favorite ? "folder" : "internaldrive", accessibilityDescription: nil)
+            let symbol = switch place.group {
+            case .favorite: "folder"
+            case .volume: "internaldrive"
+            case .cloud: place.name == "iCloud Drive" ? "icloud" : "cloud"
+            }
+            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             b.contentTintColor = Palette.fg1
             b.toolTip = place.path
         case .favorite(let name):
@@ -773,7 +788,7 @@ final class SidebarView: NSView, NSMenuDelegate {
             // Home, a disk or a whole server is not something to rename, move or delete.
             switch action {
             case .newFolder: return true
-            case .copyToActivePane: return place.group == .favorite ? true : nil
+            case .copyToActivePane: return place.group == .volume ? nil : true
             default: return nil
             }
         case .favorite:

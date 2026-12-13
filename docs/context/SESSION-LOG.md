@@ -489,3 +489,8 @@
 - The user's `session.json`, `settings.json`, `sidebar.json` were swapped for the test and restored; the test `favorites.json` was deleted. Dualis now runs from this build.
 - Core changed (`PaneCore` only, plain Swift): **Pending: Windows check** of `swift build` / `swift test`. The Windows app does not have these three features yet.
 
+## 2026-12-13 — Mac app: Cloud section in the navigation (Mac session)
+- `LocalPlace.Group` has a third value `cloud`; on macOS `LocalVolumes.places()` adds iCloud Drive and the folders of `~/Library/CloudStorage`, named by `cloudName(folder:)` ("OneDrive-Personal" → "OneDrive – Personal"). `places.list` reports `group: cloud`. `SidebarView` draws the section CLOUD when there is at least one (D55).
+- Checked: all core tests pass, 2 new (`CloudPlacesTests`); in the running app both navigations list iCloud Drive, Dropbox, OneDrive – Personal, and Dropbox opens into its folders. Not checked: see STATUS.
+- Seen while testing, not changed: the right pane's tab "xxTemp" points at a volume id that is no longer in `volumes.json` and shows "Unknown volume".
+- Core changed (`ProviderLocal`, `ServiceAPI` dispatcher): **Pending: Windows check** of `swift build` / `swift test`; Windows returns no cloud places, and its app should treat an unknown group as before.

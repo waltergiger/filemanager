@@ -201,7 +201,7 @@ public actor ServiceDispatcher {
         case "places.list":
             // The local side of a navigation: the user's folders and the drives, for front ends that cannot link the core.
             return .array(service.localPlaces().map {
-                ["name": .string($0.name), "path": .string($0.path), "group": .string($0.group == .favorite ? "favorite" : "volume")]
+                ["name": .string($0.name), "path": .string($0.path), "group": .string($0.group == .favorite ? "favorite" : $0.group == .cloud ? "cloud" : "volume")]
             })
 
         case "volumes.list":
