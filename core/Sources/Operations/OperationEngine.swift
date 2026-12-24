@@ -183,7 +183,9 @@ public actor OperationEngine {
                 r.snapshot.filesDone += 1
                 continue
             }
-            if source == target {
+            // Onto itself there is nothing to do, except for a copy that keeps both: that is a duplicate beside the
+            // original. The tree is scanned before anything is written, so the copy never ends up inside itself.
+            if source == target, move || r.request.conflict != .keepBoth {
                 r.snapshot.skipped += 1
                 r.snapshot.filesDone += 1
                 continue

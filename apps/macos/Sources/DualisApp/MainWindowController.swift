@@ -64,6 +64,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         sidebars = [makeSidebar(for: 0, stateFile: "sidebar.json"), makeSidebar(for: 1, stateFile: "sidebar-right.json")]
         Task { @MainActor [weak self] in self?.showFavorites(await FavoritesStore.shared.load()) }
         FileIcons.shared.onChange = { [weak self] in self?.panes.forEach { $0.iconsChanged() } }
+        // The default program of a type can be changed in Finder; coming back to Dualis is when that shows.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { FileIcons.shared.refresh() }
+        }
         let leftBox = ColorView(Palette.bg1), rightBox = ColorView(Palette.bg1)
         leftBox.addSubview(sidebars[0])
         let footLine = ColorView(Palette.line)

@@ -98,6 +98,19 @@ private func engine(chunk: Int = 1 << 20) -> OperationEngine {
     #expect(box.text("dst/tree (2)/b.txt") == "bravo")
 }
 
+/// ⌘D in a front end: a copy into the folder the items are already in.
+@Test func keepBothInTheSameFolderDuplicates() async throws {
+    let box = try Sandbox()
+    let e = engine()
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/a.txt"), box.path("src/tree")], destination: box.path("src"), conflict: .keepBoth))))
+    #expect(done.errors.isEmpty)
+    #expect(box.text("src/a.txt") == "alpha")
+    #expect(box.text("src/a (2).txt") == "alpha")
+    #expect(box.text("src/tree (2)/b.txt") == "bravo")
+    #expect(box.text("src/tree (2)/deep/c.bin")?.count == 300_000)
+    #expect(!box.exists("src/tree/tree (2)"))
+}
+
 @Test func moveOnSameVolumeRenames() async throws {
     let box = try Sandbox()
     let e = engine()

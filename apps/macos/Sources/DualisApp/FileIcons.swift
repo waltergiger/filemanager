@@ -11,31 +11,56 @@ final class FileIcons {
     /// Called when icons arrived, so the lists can redraw their name cells.
     var onChange: () -> Void = {}
 
-    private var cache: [String: NSImage?] = [:]
+    private struct Found: @unchecked Sendable {
+        let app: String
+        let image: NSImage
+    }
+
+    private var cache: [String: Found?] = [:]
     private var pending = Set<String>()
     private var announced = false
+    private var refreshing = false
 
     func icon(forExtension raw: String) -> NSImage? {
         let ext = raw.lowercased()
         guard !ext.isEmpty else { return nil }
-        if let known = cache[ext] { return known }
+        if let known = cache[ext] { return known?.image }
         guard pending.insert(ext).inserted else { return nil }
         Task.detached(priority: .utility) {
-            let image = Self.lookUp(ext)
-            await MainActor.run { self.store(image, for: ext) }
+            let found = Self.lookUp(ext)
+            await MainActor.run { self.store(found, for: ext) }
         }
         return nil
     }
 
-    /// Default programs may have changed (the user picked another one in Finder).
-    func forget() {
-        cache.removeAll()
+    /// Default programs may have changed: here through "Always Open With", or in Finder while Dualis was in the
+    /// background. Launch Services announces no such change, so every known extension is asked again. The old icon
+    /// stays on screen until the answer differs, so nothing flickers when nothing changed.
+    func refresh() {
+        guard !refreshing, !cache.isEmpty else { return }
+        refreshing = true
+        let known = cache.mapValues { $0?.app }
+        Task.detached(priority: .utility) {
+            var changed: [String: Found?] = [:]
+            for (ext, app) in known {
+                let now = Self.handler(ext)
+                if now?.path != app { changed.updateValue(now.map(Self.found), forKey: ext) }
+            }
+            let result = changed
+            await MainActor.run { self.apply(result) }
+        }
+    }
+
+    private func apply(_ changed: [String: Found?]) {
+        refreshing = false
+        guard !changed.isEmpty else { return }
+        for (ext, found) in changed { cache.updateValue(found, forKey: ext) }
         onChange()
     }
 
-    private func store(_ image: SendableImage?, for ext: String) {
+    private func store(_ found: Found?, for ext: String) {
         pending.remove(ext)
-        cache[ext] = .some(image?.image)
+        cache.updateValue(found, forKey: ext)
         // Many extensions resolve within the same moment when a folder opens; one redraw covers them.
         guard !announced else { return }
         announced = true
@@ -45,13 +70,18 @@ final class FileIcons {
         }
     }
 
-    private struct SendableImage: @unchecked Sendable { let image: NSImage }
+    nonisolated private static func handler(_ ext: String) -> URL? {
+        UTType(filenameExtension: ext).flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+    }
 
-    nonisolated private static func lookUp(_ ext: String) -> SendableImage? {
-        guard let type = UTType(filenameExtension: ext), let app = NSWorkspace.shared.urlForApplication(toOpen: type) else { return nil }
+    nonisolated private static func found(_ app: URL) -> Found {
         let icon = NSWorkspace.shared.icon(forFile: app.path)
         icon.size = NSSize(width: 16, height: 16)
-        return SendableImage(image: icon)
+        return Found(app: app.path, image: icon)
+    }
+
+    nonisolated private static func lookUp(_ ext: String) -> Found? {
+        handler(ext).map(found)
     }
 }
 

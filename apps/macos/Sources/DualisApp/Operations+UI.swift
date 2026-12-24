@@ -79,11 +79,12 @@ extension MainWindowController {
     }
 
     /// Paste ends in the same confirmation sheet as F5/F6 and a drop; nothing is written before that.
-    func panePaste(_ pane: PaneViewController) {
+    func panePaste(_ pane: PaneViewController, forceMove: Bool) {
         let board = NSPasteboard.general
         let payload = DragPayload(board)
         guard !payload.isEmpty else { return pane.flash("Nothing to paste.") }
-        let move = Clipboard.isMove(cutAt: cutState?.changeCount, now: board.changeCount)
+        // ⌥⌘V moves what was merely copied, as "Move Item Here" does in Finder.
+        let move = forceMove || Clipboard.isMove(cutAt: cutState?.changeCount, now: board.changeCount)
         let destination = pane.current
         Task { @MainActor [weak self] in
             let sources = await payload.resolved()
@@ -95,6 +96,19 @@ extension MainWindowController {
                 self.panes.forEach { $0.refreshRows() }
             }
         }
+    }
+
+    /// ⌘D: a copy of each item beside its original. No question is asked because nothing can be replaced.
+    func paneDuplicate(_ pane: PaneViewController) {
+        let here = pane.current
+        let sources = pane.targetNames.map(here.appending)
+        guard !sources.isEmpty else { return pane.flash("Nothing selected.") }
+        if pane.pale { return pane.flash(Self.offlineNote) }
+        if here.archiveFile != nil { return pane.flash("Archives are read-only.") }
+        pane.clearMarks()
+        pane.flash(sources.count == 1 ? "Duplicating “\(sources[0].lastComponent)”…" : "Duplicating \(sources.count) items…")
+        // "Keep both" gives every copy a free name in the folder it came from.
+        Task { await self.service.submit(JobRequest(kind: .copy, sources: sources, destination: here, conflict: .keepBoth)) }
     }
 
     /// Rename typed in place in a pane. The same checks as the Rename sheet, without the sheet.

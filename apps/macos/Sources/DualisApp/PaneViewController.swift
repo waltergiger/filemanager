@@ -1,7 +1,14 @@
 import AppKit
 import DualisKit
 import PaneCore
+import Quartz
 import ServiceAPI
+
+/// Finder's commands on files. They reach a pane through the responder chain, so their shortcuts (⌘⌫, ⌘D, …) only
+/// fire while a file list has the focus and keep their usual meaning in a text field.
+enum PaneCommand {
+    case open, info, duplicate, quickLook, trash, deleteNow, pasteMove, copyPaths
+}
 
 enum PaneAction {
     case view, edit, copy, move, newFolder
@@ -17,7 +24,8 @@ protocol PaneHost: AnyObject {
     func paneSessionChanged()
     func paneDropped(_ payload: DragPayload, on destination: VFSPath, move: Bool)
     func paneClipboard(_ pane: PaneViewController, cut: Bool)
-    func panePaste(_ pane: PaneViewController)
+    func panePaste(_ pane: PaneViewController, forceMove: Bool)
+    func paneDuplicate(_ pane: PaneViewController)
     func paneRename(_ item: VFSPath, to name: String)
     var cutPaths: Set<VFSPath> { get }
     func paneTabDropped(from source: TabBarView, tab: Int, onto pane: PaneViewController, slot: Int)
@@ -85,17 +93,78 @@ final class FileTableView: NSTableView {
     /// NSTableView switches both menu items off for a list with a single selection, which this one is.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(selectAll(_:)) || item.action == #selector(deselectAll(_:)) { return true }
+        let commands = [#selector(openItems(_:)), #selector(getInfo(_:)), #selector(duplicateItems(_:)), #selector(quickLook(_:)),
+                        #selector(moveToTrash(_:)), #selector(deleteImmediately(_:)), #selector(pasteAsMove(_:)), #selector(copyPaths(_:))]
+        if let action = item.action, commands.contains(action) { return true }
         return super.validateUserInterfaceItem(item)
     }
 
+    var onCommand: ((PaneCommand) -> Void)?
+    @objc func openItems(_ sender: Any?) { onCommand?(.open) }
+    @objc func getInfo(_ sender: Any?) { onCommand?(.info) }
+    @objc func duplicateItems(_ sender: Any?) { onCommand?(.duplicate) }
+    @objc func quickLook(_ sender: Any?) { onCommand?(.quickLook) }
+    @objc func moveToTrash(_ sender: Any?) { onCommand?(.trash) }
+    @objc func deleteImmediately(_ sender: Any?) { onCommand?(.deleteNow) }
+    @objc func pasteAsMove(_ sender: Any?) { onCommand?(.pasteMove) }
+    @objc func copyPaths(_ sender: Any?) { onCommand?(.copyPaths) }
+
     override func keyDown(with event: NSEvent) {
         if keyHandler?(event) != true { super.keyDown(with: event) }
+    }
+
+    // MARK: Quick Look
+
+    /// The files Quick Look shows for this list right now.
+    var previewItems: (() -> [URL])?
+    private var previewing: [URL] = []
+    private var controlsPreview = false
+
+    func toggleQuickLook() {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible { panel.orderOut(nil) } else { panel.makeKeyAndOrderFront(nil) }
+    }
+
+    /// The cursor moved while the panel is open: it follows.
+    func refreshQuickLook() {
+        guard controlsPreview, let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
+        previewing = previewItems?() ?? []
+        panel.reloadData()
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        previewing = previewItems?() ?? []
+        controlsPreview = true
+        panel.dataSource = self
+        panel.delegate = self
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        controlsPreview = false
+        previewing = []
     }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
         if ok { onFocus?() }
         return ok
+    }
+}
+
+extension FileTableView: QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewing.count }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
+        previewing.indices.contains(index) ? previewing[index] as NSURL : nil
+    }
+
+    /// ↑ and ↓ in the panel move the cursor in the list, as in Finder.
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 125 || event.keyCode == 126 else { return false }
+        keyDown(with: event)
+        return true
     }
 }
 
@@ -155,6 +224,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     private var renameField: NSTextField?
     private var renaming: String?
     private var sharePicker: NSSharingServicePicker?
+    private var history = FolderHistory<VFSPath>()
+    private let openWith = OpenWithMenu()
 
     let table = FileTableView()
     private let tabBar = TabBarView()
@@ -247,9 +318,12 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             switch action {
             case #selector(FileTableView.cut(_:)): self.host?.paneClipboard(self, cut: true)
             case #selector(FileTableView.copy(_:)): self.host?.paneClipboard(self, cut: false)
-            default: self.host?.panePaste(self)
+            default: self.host?.panePaste(self, forceMove: false)
             }
         }
+        table.onCommand = { [weak self] in self?.perform($0) }
+        table.previewItems = { [weak self] in self?.previewURLs() ?? [] }
+        openWith.note = { [weak self] in self?.flash($0) }
         table.onFocus = { [weak self] in
             guard let self else { return }
             self.host?.paneBecameActive(self)
@@ -331,7 +405,8 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         navigate(to: VFSPath(path: path))
     }
 
-    func navigate(to target: VFSPath, select name: String? = nil) {
+    func navigate(to target: VFSPath, select name: String? = nil, record: Bool = true) {
+        if record, target != current { history.visited(leaving: current) }
         session.navigate(toVolume: target.volume, path: target.path)
         marked.removeAll()
         tabBar.render(session)
@@ -449,8 +524,37 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         navigate(to: here.parent, select: here.lastComponent)
     }
 
+    func goBack() {
+        guard let place = history.goBack(from: current) else { return flash("No earlier folder in this tab.") }
+        let from = current
+        navigate(to: place, select: from.parent == place ? from.lastComponent : nil, record: false)
+    }
+
+    func goForward() {
+        guard let place = history.goForward(from: current) else { return flash("No later folder in this tab.") }
+        navigate(to: place, record: false)
+    }
+
+    /// ⌘O: everything marked, else the item under the cursor.
+    func openTargets() {
+        let chosen = targetEntries
+        if chosen.isEmpty { return openCursor() }
+        if chosen.count == 1 { return open(chosen[0]) }
+        guard isLocal else { return flash("On a server or in an archive, open one file at a time.") }
+        let files = chosen.filter { !$0.isDirectory }
+        guard !files.isEmpty else { return flash("Open one folder at a time.") }
+        // Each file may start a program; a slip on a large marked set should not start a hundred of them.
+        guard files.count <= 25 else { return flash("\(files.count) files are marked. Open works on up to 25 at a time.") }
+        let here = current
+        for file in files { NSWorkspace.shared.open(URL(fileURLWithPath: here.appending(file.name).path)) }
+    }
+
     @objc func openCursor() {
         guard let e = cursorEntry else { return }
+        open(e)
+    }
+
+    private func open(_ e: Entry) {
         if e.name == Self.parentName { return goParent() }
         let target = current.appending(e.name)
         if e.isDirectory {
@@ -472,6 +576,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func replaceSession(_ new: PaneSession) {
         guard new != session else { return }
         session = new
+        history.clear()
         marked.removeAll()
         tabBar.render(session)
         reload()
@@ -485,6 +590,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
     func selectTab(_ index: Int) {
         guard session.tabs.indices.contains(index) else { return }
         session.active = index
+        history.clear()
         marked.removeAll()
         tabBar.render(session)
         host?.paneSessionChanged()
@@ -540,7 +646,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         let ctrl = event.modifierFlags.contains(.control)
         let shiftOnly = event.modifierFlags.intersection([.command, .shift, .option, .control]) == .shift
         switch event.keyCode {
-        // Ctrl+A as on Windows; ⌘A and ⇧⌘A arrive through the Edit menu.
+        // Ctrl+A as on Windows; ⌘A and ⌥⌘A arrive through the Edit menu.
         case 0 where ctrl: markAll(!event.modifierFlags.contains(.shift))
         // ⇧ with a key that moves the cursor marks everything it passes.
         case 125 where shiftOnly: extendMarks(to: table.selectedRow + 1)
@@ -553,6 +659,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         case 51: goParent()
         case 126 where cmd: goParent()
         case 125 where cmd: openCursor()
+        case 48 where ctrl: cycleTab(event.modifierFlags.contains(.shift) ? -1 : 1)
         case 48: host?.paneWantsSwitch(self)
         case 49: toggleMark()
         case 101: openTerminal()
@@ -567,6 +674,65 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         default: return false
         }
         return true
+    }
+
+    func cycleTab(_ step: Int) {
+        let count = session.tabs.count
+        guard count > 1 else { return }
+        selectTab((session.active + step + count) % count)
+    }
+
+    // MARK: Finder commands
+
+    private func perform(_ command: PaneCommand) {
+        switch command {
+        case .open: openTargets()
+        case .info: showInfo()
+        case .duplicate: host?.paneDuplicate(self)
+        case .quickLook: toggleQuickLook()
+        case .trash: host?.pane(self, wants: .delete(permanent: false))
+        case .deleteNow: host?.pane(self, wants: .delete(permanent: true))
+        case .pasteMove: host?.panePaste(self, forceMove: true)
+        case .copyPaths: copyPaths(targetNames.isEmpty ? [current] : targetNames.map(current.appending))
+        }
+    }
+
+    private func copyPaths(_ subject: [VFSPath]) {
+        let text = subject.map { $0.volume == VFSPath.localVolume ? $0.path : host?.paneLabel(for: $0) ?? $0.path }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text.joined(separator: "\n"), forType: .string)
+        flash(subject.count == 1 ? "Path copied." : "\(subject.count) paths copied.")
+    }
+
+    private func showInfo() {
+        guard isLocal else { return flash("Get Info is Finder's window; it shows files on this Mac only.") }
+        let paths = (targetNames.isEmpty ? [current] : targetNames.map(current.appending)).map(\.path)
+        guard paths.count <= 10 else { return flash("\(paths.count) items are marked. Get Info opens up to 10 windows at a time.") }
+        FinderInfo.show(paths) { [weak self] problem in self?.flash(problem) }
+    }
+
+    private func previewURLs() -> [URL] {
+        isLocal ? targetNames.map { URL(fileURLWithPath: current.appending($0).path) } : []
+    }
+
+    private func toggleQuickLook() {
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { return table.toggleQuickLook() }
+        guard isLocal else { return flash("Quick Look shows files on this Mac. F3 views a file on a server or in an archive.") }
+        guard !previewURLs().isEmpty else { return flash("Nothing selected.") }
+        table.toggleQuickLook()
+    }
+
+    /// Files on this Mac among `names`; folders and anything on a server have no "Open With".
+    private func openWithFiles(_ names: [String]) -> [URL] {
+        guard isLocal else { return [] }
+        let wanted = Set(names)
+        let here = current
+        return entries.filter { wanted.contains($0.name) && !$0.isDirectory }.map { URL(fileURLWithPath: here.appending($0.name).path) }
+    }
+
+    /// File › Open With, for what the pane's commands act on.
+    func fillOpenWithMenu(_ menu: NSMenu) {
+        openWith.fill(menu, files: openWithFiles(targetNames))
     }
 
     func openTerminal(in chosen: VFSPath? = nil) {
@@ -598,6 +764,7 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         if !extending { gesture.reset() }
+        table.refreshQuickLook()
     }
 
     private func extendMarks(to target: Int) {
@@ -756,20 +923,25 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
         }
 
         if onItem {
-            add("Open", key: "↩", enabled: single != nil) { [weak self] in self?.openCursor() }
+            add("Open", key: names.count > 1 ? "⌘O" : "↩", on { [weak self] in self?.openTargets() })
+            let files = openWithFiles(names)
+            // Only where every chosen item is a file on this Mac; a folder among them has no program to pick.
+            if local, files.count == names.count { menu.addItem(openWith.item(for: files)) }
+            if local { add("Quick Look", key: "⌘Y", on { [weak self] in self?.perform(.quickLook) }) }
             add("View", key: "F3", enabled: single?.isDirectory == false && !pale, ask(.view))
             add("Edit", key: "F4", enabled: single?.isDirectory == false && local, ask(.edit))
             menu.addItem(.separator())
             add("Cut", key: "⌘X", enabled: writable, on { [weak self] in self.map { $0.host?.paneClipboard($0, cut: true) } })
             add("Copy", key: "⌘C", enabled: !pale, on { [weak self] in self.map { $0.host?.paneClipboard($0, cut: false) } })
         }
-        add("Paste", key: "⌘V", enabled: writable && !DragPayload(NSPasteboard.general).isEmpty) { [weak self] in self.map { $0.host?.panePaste($0) } }
+        add("Paste", key: "⌘V", enabled: writable && !DragPayload(NSPasteboard.general).isEmpty) { [weak self] in self.map { $0.host?.panePaste($0, forceMove: false) } }
         menu.addItem(.separator())
         if onItem {
             add("Copy to Other Pane…", key: "F5", enabled: !pale, ask(.copy))
             add("Move to Other Pane…", key: "F6", enabled: writable, ask(.move))
             menu.addItem(.separator())
             add("Rename", key: "F2", enabled: writable && single != nil) { [weak self] in self?.beginRename(row: row) }
+            add("Duplicate", key: "⌘D", enabled: writable, on { [weak self] in self?.perform(.duplicate) })
         }
         add("New Folder…", key: "F7", enabled: writable, ask(.newFolder))
         if onItem {
@@ -789,13 +961,11 @@ final class PaneViewController: NSViewController, NSTableViewDataSource, NSTable
             menu.addItem(picker.standardShareMenuItem)
         }
         let subject = sources.isEmpty ? [here] : sources
-        add(subject.count > 1 ? "Copy Paths" : "Copy Path") { [weak self] in
-            guard let self else { return }
-            let text = subject.map { $0.volume == VFSPath.localVolume ? $0.path : self.host?.paneLabel(for: $0) ?? $0.path }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text.joined(separator: "\n"), forType: .string)
-        }
+        add(subject.count > 1 ? "Copy Paths" : "Copy Path", key: "⌥⌘C") { [weak self] in self?.copyPaths(subject) }
         if local {
+            add("Get Info", key: "⌘I") { [weak self] in
+                FinderInfo.show(subject.prefix(10).map(\.path)) { problem in self?.flash(problem) }
+            }
             add("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(subject.map { URL(fileURLWithPath: $0.path) }) }
         }
         let folder = single?.isDirectory == true ? here.appending(single!.name) : here

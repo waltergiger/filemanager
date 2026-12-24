@@ -100,8 +100,10 @@ final class SettingsStore: ObservableObject {
     static let shared = SettingsStore()
     static let changed = Notification.Name("DualisSettingsChanged")
 
+    /// `DUALIS_HOME` points a second copy of the app at its own files, so a build can be tried beside the one in use.
     static var supportDir: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dualis")
+        if let home = ProcessInfo.processInfo.environment["DUALIS_HOME"], !home.isEmpty { return URL(fileURLWithPath: home) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dualis")
     }
 
     private let store = Store<AppSettings>(url: SettingsStore.supportDir.appendingPathComponent("settings.json"))
