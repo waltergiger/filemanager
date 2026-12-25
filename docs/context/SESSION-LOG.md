@@ -328,7 +328,7 @@
 - **Pending: Mac check** of `core/Package.swift` (expected to be a no-op there).
 
 ## 2026-12-12 — SFTP on Windows: first contact with a server (Windows session)
-- The owner answered the server question with the option "enable OpenSSH here" and the address `wgi@192.168.0.145`. OpenSSH Server is not installed on this PC (no `sshd.exe`, no service, nothing listening on 22); the address is another machine, which answers with `SSH-2.0-OpenSSH_10.3`. Treated as: test against that machine.
+- The owner answered the server question with the option "enable OpenSSH here" and the address `user@lan-host`. OpenSSH Server is not installed on this PC (no `sshd.exe`, no service, nothing listening on 22); the address is another machine, which answers with `SSH-2.0-OpenSSH_10.3`. Treated as: test against that machine.
 - One attempt with a throwaway key (expected to be refused) was made to see the handshake. It crashed: `NIOSSH/CSPRNG.swift: Fatal error: Platform does not have a supported CSPRNG`, in the middle of the key exchange. Building had not shown this; only running against a real server did.
 - Fix: Windows added to the systems where swift-nio-ssh uses `SystemRandomNumberGenerator`. This is the one security-relevant change in the vendored code; the reasoning (the Swift runtime draws from `BCryptGenRandom` there) is written into `core/Vendor/swift-nio-ssh/WINDOWS-CHANGES.md` and the source comment. The owner should know about it.
 - `core/Vendor/swift-nio-ssh` holds the library target of the fork Citadel uses (0.3.8, revision 053c2aa); `Vendor/Citadel/Package.swift` points at it by path. Both are used by the Windows build only.
@@ -533,3 +533,8 @@
 - Owner: at start Dualis asks for the passwords of all file shares. Cause: `make-app.sh` signed ad hoc, so each build was a new program to the Keychain and every item's "Always Allow" was void (D61).
 - `make-app.sh` now signs with a certificate from this Mac's Keychain when there is one. Checked: the bundle verifies, its designated requirement names identifier and certificate instead of a build hash, and the signed build starts. Not checked: the Keychain dialogs themselves; the items saved by earlier builds ask once more and need "Always Allow".
 - Later the same day, on the owner's word: the signed build was installed in `/Applications`, and the image on the Gitea release `v1.1.0` was replaced by the signed one (same name, new checksum in the notes; the download was compared). Tag `v1.1.0` was then moved (forced) from `06ab218` to the signing commit `0ca85ae`; the release kept its notes and image.
+
+## 2026-12-25 — Public GitHub repo as second push target (Mac session)
+- Owner opened the public repo `waltergiger/filemanager` and asked for pushes to go there as well as to Gitea. Scan before publishing: no secret in the tree or the history. On the owner's choice the LAN address and account name of the SSH test server were replaced in the docs by `user@lan-host`; earlier commits keep them.
+- `origin` has two push URLs (local git config, not in the repo). Open: the repo has no licence file while vendoring libnfs (LGPL 2.1 / BSD).
+
