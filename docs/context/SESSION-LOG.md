@@ -536,5 +536,5 @@
 
 ## 2026-12-25 — Public GitHub repo as second push target (Mac session)
 - Owner opened the public repo `waltergiger/filemanager` and asked for pushes to go there as well as to Gitea. Scan before publishing: no secret in the tree or the history. On the owner's choice the LAN address and account name of the SSH test server were replaced in the docs by `user@lan-host`; earlier commits keep them.
-- `origin` has two push URLs (local git config, not in the repo). Then on the owner's choice: `LICENSE` (MIT) and `THIRD-PARTY.md` (libnfs LGPL 2.1 / BSD, AMSMB2 LGPL, the rest MIT and Apache 2.0). Open: the disk image does not carry these two files yet.
+- `origin` has two push URLs (local git config, not in the repo). Then on the owner's choice: `LICENSE` (MIT) and `THIRD-PARTY.md` (libnfs LGPL 2.1 / BSD, AMSMB2 LGPL, the rest MIT and Apache 2.0). `make-app.sh` now puts them with the libnfs LGPL and BSD texts into `Contents/Resources/Licences`, `make-dmg.sh` copies that folder onto the image; the image on the Gitea release `v1.1.0` was replaced again (download compared). Tag `v1.1.0` stays at `0ca85ae`, so the image is three commits of scripts and docs ahead of it; `/Applications` still has the build without the folder.
 

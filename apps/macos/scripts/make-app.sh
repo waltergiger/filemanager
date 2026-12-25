@@ -35,6 +35,11 @@ if otool -L "$APP/Contents/MacOS/Dualis" | grep -q libswiftCompatibilitySpan; th
 fi
 mkdir -p "$APP/Contents/Resources"
 cp design/icon/Dualis.icns "$APP/Contents/Resources/Dualis.icns"
+# The LGPL parts (libnfs, libsmb2) ask that their notice and licence text travel with the binary.
+NFS=core/Vendor/CNFS/Sources/CNFS/libnfs
+mkdir -p "$APP/Contents/Resources/Licences"
+cp LICENSE "$APP/Contents/Resources/Licences/LICENSE.txt"
+cp THIRD-PARTY.md "$NFS/LICENCE-LGPL-2.1.txt" "$NFS/LICENCE-BSD.txt" "$APP/Contents/Resources/Licences/"
 # The command line tool and the sample plugin travel inside the bundle; the tool links the same SMB library.
 mkdir -p "$APP/Contents/SharedSupport/bin" "$APP/Contents/SharedSupport/Plugins/memory"
 cp $COREBUILD/dualisctl "$APP/Contents/SharedSupport/bin/dualisctl"

@@ -14,6 +14,7 @@ trap 'rm -rf "$STAGE"' EXIT
 # ditto keeps the signatures and extended attributes intact; cp -R does not promise that.
 ditto "$APP" "$STAGE/Dualis.app"
 ln -s /Applications "$STAGE/Applications"
+cp -R "$APP/Contents/Resources/Licences" "$STAGE/Licences"
 cat > "$STAGE/Read me first.txt" <<TEXT
 Dualis $VERSION ($ARCH, macOS 14 or newer)
 
