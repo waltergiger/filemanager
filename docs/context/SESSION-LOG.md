@@ -528,3 +528,8 @@
 ## 2026-12-25 — Version 1.1.0, first Gitea release with the Mac disk image (Mac session)
 - Owner asked for the DMG as a release on Gitea. No release existed; tag `v1.0.0` stands 10 commits behind, so the image built from today's source got its own version: `VERSION` 1.1.0, tag `v1.1.0`, release `v1.1.0` with `Dualis-1.1.0-arm64.dmg`.
 - The release was made through the Gitea API with the credential git already keeps in the Keychain; nothing of it is in the repo. The Windows app is unbuilt at this version.
+
+## 2026-12-25 — Keychain asked for every share password after each build (Mac session)
+- Owner: at start Dualis asks for the passwords of all file shares. Cause: `make-app.sh` signed ad hoc, so each build was a new program to the Keychain and every item's "Always Allow" was void (D61).
+- `make-app.sh` now signs with a certificate from this Mac's Keychain when there is one. Checked: the bundle verifies, its designated requirement names identifier and certificate instead of a build hash, and the signed build starts. Not checked: the Keychain dialogs themselves; the items saved by earlier builds ask once more and need "Always Allow".
+- Not installed: `/Applications/Dualis.app` and the release image 1.1.0 are still ad hoc.

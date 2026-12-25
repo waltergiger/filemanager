@@ -68,6 +68,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 # Editing the load commands voids the linker's ad-hoc signature, and Apple silicon refuses to run unsigned code.
-codesign --force --sign - "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP/Contents/Frameworks/libCNFS.dylib" "$APP/Contents/SharedSupport/bin/dualisctl" \
+# Security: the Keychain lets a program read an item without asking only while its signature still names the program
+# that was allowed. An ad-hoc signature is the hash of one build, so every new build was asked for every share's
+# password again. A certificate gives all builds one identity; "Always Allow" then holds. The certificate is taken
+# from this Mac's Keychain (or DUALIS_SIGN_IDENTITY), never from the repo; without one the build stays ad hoc.
+SIGN=${DUALIS_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) .*/\1/p' | head -1)}
+SIGN=${SIGN:--}
+[ "$SIGN" = "-" ] && echo "No signing certificate found: ad-hoc signature, the Keychain will ask again after each build."
+codesign --force --sign "$SIGN" "$APP/Contents/Frameworks/libAMSMB2.dylib" "$APP/Contents/Frameworks/libCNFS.dylib" "$APP/Contents/SharedSupport/bin/dualisctl" \
   "$APP/Contents/SharedSupport/Plugins/memory/dualis-plugin-memory" "$APP"
 echo "Built $APP"
