@@ -524,3 +524,7 @@
 - Owner asked for the Mac's hidden-files switch in the Windows app. Written on the Mac: **not compiled, not run.**
 - `MainWindow.xaml`: `ToggleButton` "Hidden" right of the theme button in the header (the Windows theme control sits there, not at the foot of the navigation). `MainWindow.xaml.cs`: `HiddenButton_Click` → the existing `SetShowHidden`; `SetShowHidden` and `ApplyAppearance` set its checked state, so Ctrl+H and the Settings check box keep it in step.
 - Checked on the Mac: XAML is well-formed only. **Pending on Windows:** build and try the button, with the other open Windows checks.
+
+## 2026-12-25 — Version 1.1.0, first Gitea release with the Mac disk image (Mac session)
+- Owner asked for the DMG as a release on Gitea. No release existed; tag `v1.0.0` stands 10 commits behind, so the image built from today's source got its own version: `VERSION` 1.1.0, tag `v1.1.0`, release `v1.1.0` with `Dualis-1.1.0-arm64.dmg`.
+- The release was made through the Gitea API with the credential git already keeps in the Keychain; nothing of it is in the repo. The Windows app is unbuilt at this version.
