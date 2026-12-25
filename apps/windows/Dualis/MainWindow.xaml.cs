@@ -523,6 +523,7 @@ public sealed partial class MainWindow : Window
         Root.RequestedTheme = Palette.Element;
         ThemeButton.Content = Palette.IsLight ? "Dark" : "Light";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ThemeButton, Palette.IsLight ? "Switch to dark" : "Switch to light");
+        HiddenButton.IsChecked = AppSettings.Current.ShowHidden;
         // The caption buttons are drawn by the system on top of our header and need the matching ink.
         var ink = Palette.IsLight ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White;
         AppWindow.TitleBar.ButtonForegroundColor = ink;
@@ -561,6 +562,7 @@ public sealed partial class MainWindow : Window
         if (AppSettings.Current.ShowHidden == show) return;
         AppSettings.Current.ShowHidden = show;
         AppSettings.Save();
+        HiddenButton.IsChecked = show;
         foreach (var pane in Panes)
         {
             _ = pane.Reload();
@@ -573,6 +575,12 @@ public sealed partial class MainWindow : Window
         AppSettings.Current.Theme = Palette.IsLight ? "dark" : "light";
         AppSettings.Save();
         ApplyAppearance();
+        active.FocusCursor();
+    }
+
+    private void HiddenButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetShowHidden(HiddenButton.IsChecked == true);
         active.FocusCursor();
     }
 

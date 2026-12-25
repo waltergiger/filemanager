@@ -39,6 +39,9 @@
                         ToolTipService.ToolTip="Settings (Ctrl+,)" />
                 <Button x:Name="ThemeButton" Click="ThemeButton_Click" FontSize="12" Padding="10,3" IsTabStop="False"
                         ToolTipService.ToolTip="Switch between dark and light" />
+                <ToggleButton x:Name="HiddenButton" Content="Hidden" Click="HiddenButton_Click" FontSize="12" Padding="10,3" IsTabStop="False"
+                              AutomationProperties.Name="Show hidden files"
+                              ToolTipService.ToolTip="Show hidden files and folders (Ctrl+H)" />
             </StackPanel>
         </Grid>
 

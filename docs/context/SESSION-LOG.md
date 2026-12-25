@@ -519,3 +519,8 @@
 - Owner asked for a "show hidden files" toggle beside the light/dark switch, bottom left.
 - `ThemeToggle.swift`: `ThemeToggleView` now also carries eye · switch; it writes `SettingsStore.shared.value.showHidden` and is refreshed by the existing `settingsChanged` → `sync()`. No core change, no new decision.
 - Checked in a bundle copy with its own identifier and `DUALIS_HOME`: the switch doubles the home listing (42 → 84), View › Show Hidden Files turns it back off and the switch follows, both modes look right. The owner's running Dualis was not touched and shows the old build until restarted.
+
+## 2026-12-25 — Windows app: hidden-files toggle beside the theme button (Mac session)
+- Owner asked for the Mac's hidden-files switch in the Windows app. Written on the Mac: **not compiled, not run.**
+- `MainWindow.xaml`: `ToggleButton` "Hidden" right of the theme button in the header (the Windows theme control sits there, not at the foot of the navigation). `MainWindow.xaml.cs`: `HiddenButton_Click` → the existing `SetShowHidden`; `SetShowHidden` and `ApplyAppearance` set its checked state, so Ctrl+H and the Settings check box keep it in step.
+- Checked on the Mac: XAML is well-formed only. **Pending on Windows:** build and try the button, with the other open Windows checks.
