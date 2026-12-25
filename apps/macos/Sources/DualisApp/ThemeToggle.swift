@@ -1,12 +1,15 @@
 import AppKit
 import PaneCore
 
-/// Sun · switch · moon at the foot of the sidebar. It writes the same setting as Settings › Appearance, so the two
-/// can never disagree; with "Match System" chosen it shows what the system currently gives.
+/// Sun · switch · moon, then eye · switch for hidden files, at the foot of the sidebar. Both write the same
+/// settings as the Settings window and the View menu, so they can never disagree; with "Match System" chosen the
+/// first shows what the system currently gives.
 final class ThemeToggleView: NSView {
     private let toggle = NSSwitch()
     private let sun = NSImageView()
     private let moon = NSImageView()
+    private let hiddenToggle = NSSwitch()
+    private let eye = NSImageView()
 
     init() {
         super.init(frame: .zero)
@@ -19,9 +22,16 @@ final class ThemeToggleView: NSView {
         for (view, symbol, label) in [(sun, "sun.max.fill", "Light"), (moon, "moon.fill", "Dark")] {
             view.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         }
-        let stack = NSStackView(views: [sun, toggle, moon])
+        hiddenToggle.controlSize = .mini
+        hiddenToggle.target = self
+        hiddenToggle.action = #selector(hiddenFlipped)
+        hiddenToggle.setAccessibilityLabel("Show hidden files")
+        hiddenToggle.toolTip = "Show hidden files (⇧⌘.)"
+        eye.toolTip = hiddenToggle.toolTip
+        let stack = NSStackView(views: [sun, toggle, moon, eye, hiddenToggle])
         stack.orientation = .horizontal
         stack.spacing = 6
+        stack.setCustomSpacing(16, after: moon)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -47,6 +57,15 @@ final class ThemeToggleView: NSView {
         toggle.state = dark ? .on : .off
         sun.contentTintColor = dark ? Palette.off : Palette.mark
         moon.contentTintColor = dark ? Palette.accent : Palette.off
+        let shown = SettingsStore.shared.value.showHidden
+        hiddenToggle.state = shown ? .on : .off
+        eye.image = NSImage(systemSymbolName: shown ? "eye.fill" : "eye.slash.fill", accessibilityDescription: "Hidden files")?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        eye.contentTintColor = shown ? Palette.accent : Palette.off
+    }
+
+    @objc private func hiddenFlipped() {
+        SettingsStore.shared.value.showHidden = hiddenToggle.state == .on
     }
 
     @objc private func flipped() {

@@ -515,3 +515,7 @@
 - Not checked: see STATUS. The owner's running Dualis still shows the old build until it is restarted.
 - Core changed (`PaneCore`, `Operations`, plain Swift): **Pending: Windows check** of `swift build` / `swift test`. The Windows app has none of today's features.
 
+## 2026-12-25 — Mac app: hidden-files switch at the foot of the sidebar (Mac session)
+- Owner asked for a "show hidden files" toggle beside the light/dark switch, bottom left.
+- `ThemeToggle.swift`: `ThemeToggleView` now also carries eye · switch; it writes `SettingsStore.shared.value.showHidden` and is refreshed by the existing `settingsChanged` → `sync()`. No core change, no new decision.
+- Checked in a bundle copy with its own identifier and `DUALIS_HOME`: the switch doubles the home listing (42 → 84), View › Show Hidden Files turns it back off and the switch follows, both modes look right. The owner's running Dualis was not touched and shows the old build until restarted.
