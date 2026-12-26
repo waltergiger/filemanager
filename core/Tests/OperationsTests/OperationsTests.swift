@@ -385,3 +385,18 @@ private func slowEngine(_ gauge: Gauge, width: Int, chunk: Int = 1 << 20, larges
     // 74 reads at a fixed 4 K; growing to 64 K needs about a dozen.
     #expect(gauge.readCalls < 20)
 }
+
+@Test func aCancelShowsAtOnceEvenWhileTheLastChunkIsStillOnItsWay() async throws {
+    let box = try Sandbox()
+    try box.write("src/big.bin", String(repeating: "z", count: 2_000_000))
+    let e = slowEngine(Gauge(), width: 1, chunk: 32 * 1024, pause: .milliseconds(150))
+    let id = await e.submit(JobRequest(kind: .copy, sources: [box.path("src/big.bin", volume: "a")], destination: box.path("dst", volume: "b")))
+    try await Task.sleep(for: .milliseconds(250))
+    await e.cancel(id)
+    let now = await e.snapshots().first { $0.id == id }
+    #expect(now?.cancelling == true || now?.state == .cancelled)
+    let done = try #require(await e.wait(id))
+    #expect(done.state == .cancelled)
+    #expect(!done.cancelling)
+    #expect(!box.exists("dst/big.bin"))
+}

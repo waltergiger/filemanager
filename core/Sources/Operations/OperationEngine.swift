@@ -99,8 +99,10 @@ public actor OperationEngine {
         r.task?.cancel()
         if r.snapshot.state == .queued {
             r.snapshot.state = .cancelled
-            publish()
+        } else {
+            r.snapshot.cancelling = true
         }
+        publish()
     }
 
     /// Finished jobs stay listed until dismissed so their result and any errors can be read.
@@ -175,6 +177,7 @@ public actor OperationEngine {
         }
         ticker.cancel()
         r.live.reset()
+        r.snapshot.cancelling = false
         r.reserved = []
         r.snapshot.current = ""
         running -= 1

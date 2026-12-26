@@ -41,7 +41,9 @@ public struct JobSnapshot: Sendable, Equatable, Identifiable {
     public var touched: [VFSPath] = []
     /// Files and folders removed so far by a delete job, counted through the whole tree.
     public var removed = 0
-    /// Measured over the last few seconds; zero while nothing moves, which is how a stalled job shows.
+    /// Cancel was asked for and the job is still letting go of the chunk it was in.
+    public var cancelling = false
+    /// Measured over the last five seconds; zero while nothing moves, which is how a stalled job shows.
     public var bytesPerSecond: Double = 0
     public var itemsPerSecond: Double = 0
 
@@ -64,7 +66,8 @@ public struct SpeedMeter: Sendable {
     private var samples: [(at: Double, bytes: Int64, items: Int)] = []
     private let window: Double
 
-    public init(window: Double = 3) { self.window = window }
+    /// Five seconds: long enough that a volume which answers once a second still shows a steady number.
+    public init(window: Double = 5) { self.window = window }
 
     public mutating func sample(at time: Double, bytes: Int64, items: Int) {
         samples.append((time, bytes, items))

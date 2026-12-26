@@ -143,7 +143,7 @@ public actor ServiceDispatcher {
         return ["id": .number(Double(j.id)), "title": .string(j.title), "state": .string(state), "filesDone": .number(Double(j.filesDone)),
                 "filesTotal": .number(Double(j.filesTotal)), "bytesDone": .number(Double(j.bytesDone)), "bytesTotal": .number(Double(j.bytesTotal)),
                 "current": .string(j.current), "skipped": .number(Double(j.skipped)), "errors": .array(j.errors.map { .string($0) }),
-                "removed": .number(Double(j.removed)), "bytesPerSecond": .number(j.bytesPerSecond.rounded()),
+                "removed": .number(Double(j.removed)), "cancelling": .bool(j.cancelling), "bytesPerSecond": .number(j.bytesPerSecond.rounded()),
                 "itemsPerSecond": .number((j.itemsPerSecond * 10).rounded() / 10)]
     }
 

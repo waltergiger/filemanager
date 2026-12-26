@@ -551,4 +551,5 @@
 - Two faults found and fixed while testing: `removeArrangedSubview` on a row that was not yet in the stack ended the update loop after the first snapshot; and the napping described in D63.
 - A second Claude session ran its own test copy with the same test bundle identifier (`dev.dualis.app.test`) at the same time, so that identifier pointed at its window; one screenshot of it was taken, nothing was clicked. A test copy needs an identifier of its own per session.
 - **Not checked / pending:** see STATUS. `LocalProvider+Windows.swift` got the same two edits unbuilt; **Pending: Windows check** of `swift build` / `swift test`. The owner's Dualis runs from `build/Dualis.app` and shows the old build until restarted.
+- Same day, after the owner granted access to the test copy: the panel was looked at and clicked through in dark and light; the flaws listed in STATUS were fixed, `JobSnapshot.cancelling` added with a test (21 engine tests). The meter's window is now 5 s.
 

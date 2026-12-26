@@ -321,8 +321,11 @@ private final class JobRowView: NSView {
 
     func render(_ job: JobSnapshot) {
         self.job = job
-        bar.doubleValue = job.isActive ? job.fraction : 1
-        pauseButton.isHidden = !(job.state == .running || job.state == .paused)
+        // A full bar reads as success; a job that ended with problems or was cancelled keeps what it reached.
+        bar.doubleValue = job.isActive || !job.errors.isEmpty || job.state == .cancelled ? job.fraction : 1
+        bar.isHidden = !job.isActive && !job.errors.isEmpty
+        pauseButton.isHidden = !(job.state == .running || job.state == .paused) || job.cancelling
+        cancelButton.isEnabled = !job.cancelling
         pauseButton.title = job.state == .paused ? "Resume" : "Pause"
         cancelButton.title = job.isActive ? "Cancel" : "Dismiss"
         text.font = Fonts.ui(delta: -1)
@@ -331,10 +334,10 @@ private final class JobRowView: NSView {
         switch job.state {
         case .queued: parts.append("waiting")
         case .running, .paused:
-            if job.state == .paused { parts.append("paused") }
+            if job.cancelling { parts.append("cancelling") } else if job.state == .paused { parts.append("paused") }
             if job.bytesTotal > 0 {
                 parts.append("\(Int(job.fraction * 100))%")
-                parts.append("\(job.filesDone) of \(job.filesTotal)")
+                if job.filesTotal > 1 { parts.append("\(job.filesDone) of \(job.filesTotal)") }
                 parts.append("\(Format.size(job.bytesDone)) of \(Format.size(job.bytesTotal))")
             } else if job.removed > 0 {
                 parts.append("\(job.removed) removed")
@@ -343,9 +346,9 @@ private final class JobRowView: NSView {
             } else {
                 parts.append("preparing")
             }
-            if let left = job.secondsLeft { parts.append(Format.timeLeft(left)) }
+            if let left = job.secondsLeft, !job.cancelling { parts.append(Format.timeLeft(left)) }
             if !job.current.isEmpty { parts.append(job.current) }
-        case .finished: parts.append("done")
+        case .finished: parts.append(job.errors.isEmpty ? "done" : "ended with problems")
         case .cancelled: parts.append("cancelled")
         }
         if job.skipped > 0 { parts.append("\(job.skipped) skipped") }
@@ -358,7 +361,7 @@ private final class JobRowView: NSView {
 
         speed.stringValue = JobsPanel.pace(job)
         // Zero while it should be moving is the one thing the user must not miss.
-        speed.textColor = job.state == .running && job.bytesTotal > 0 && job.bytesPerSecond < 1 ? Palette.mark : Palette.accent
+        speed.textColor = job.state == .running && job.bytesTotal > 0 && job.bytesPerSecond < 1 && job.itemsPerSecond <= 0 ? Palette.mark : Palette.accent
     }
 
     @objc private func pauseTapped() { onPause?(job.id, job.state == .paused) }
@@ -385,6 +388,9 @@ final class JobsPanel: ColorView {
     private var rowViews: [UInt64: JobRowView] = [:]
     private var jobs: [JobSnapshot] = []
     private var pulsing = false
+    private var summaryText = ""
+    private var attention = ""
+    private let topLine = ColorView(Palette.line)
     private var collapsed = UserDefaults.standard.bool(forKey: JobsPanel.collapsedKey)
 
     init() {
@@ -407,6 +413,8 @@ final class JobsPanel: ColorView {
         summary.lineBreakMode = .byTruncatingTail
         summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         [chevron, dot, summary, overall, clearButton].forEach(header.addSubview)
+        topLine.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(topLine)
         header.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggle)))
         header.setAccessibilityElement(true)
         header.setAccessibilityRole(.disclosureTriangle)
@@ -427,6 +435,8 @@ final class JobsPanel: ColorView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             header.widthAnchor.constraint(equalTo: stack.widthAnchor), rows.widthAnchor.constraint(equalTo: stack.widthAnchor),
             header.heightAnchor.constraint(equalToConstant: 26),
+            topLine.topAnchor.constraint(equalTo: header.topAnchor), topLine.heightAnchor.constraint(equalToConstant: 1),
+            topLine.leadingAnchor.constraint(equalTo: header.leadingAnchor), topLine.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             chevron.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10), chevron.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             chevron.widthAnchor.constraint(equalToConstant: 12),
             dot.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 8), dot.centerYAnchor.constraint(equalTo: header.centerYAnchor),
@@ -443,9 +453,11 @@ final class JobsPanel: ColorView {
 
     /// What a job is doing per second, or nothing when it has no pace to show.
     static func pace(_ job: JobSnapshot) -> String {
-        guard job.state == .running else { return "" }
-        if job.bytesTotal > 0 { return Format.rate(job.bytesPerSecond) }
-        if job.itemsPerSecond >= 0.5 { return "\(Int(job.itemsPerSecond.rounded())) items/s" }
+        guard job.state == .running, !job.cancelling else { return "" }
+        // Many small files on a slow volume move in items, not in bytes worth showing.
+        if job.bytesTotal > 0, job.bytesPerSecond >= 1024 || job.itemsPerSecond <= 0 { return Format.rate(job.bytesPerSecond) }
+        if job.itemsPerSecond >= 10 { return "\(Int(job.itemsPerSecond.rounded())) items/s" }
+        if job.itemsPerSecond > 0 { return String(format: "%.1f items/s", job.itemsPerSecond) }
         return ""
     }
 
@@ -458,7 +470,8 @@ final class JobsPanel: ColorView {
             return setPulsing(false)
         }
 
-        let running = jobs.filter { $0.state == .running }
+        let running = jobs.filter { $0.state == .running && !$0.cancelling }
+        let cancelling = jobs.filter { $0.isActive && $0.cancelling }.count
         let paused = jobs.filter { $0.state == .paused }.count
         let waiting = jobs.filter { $0.state == .queued }.count
         let finished = jobs.filter { !$0.isActive }
@@ -466,6 +479,7 @@ final class JobsPanel: ColorView {
 
         var parts: [String] = []
         if !running.isEmpty { parts.append(running.count == 1 ? "1 job running" : "\(running.count) jobs running") }
+        if cancelling > 0 { parts.append("\(cancelling) cancelling") }
         if paused > 0 { parts.append("\(paused) paused") }
         if waiting > 0 { parts.append("\(waiting) waiting") }
         let bytesPerSecond = running.reduce(0) { $0 + $1.bytesPerSecond }
@@ -477,10 +491,9 @@ final class JobsPanel: ColorView {
         if !active.isEmpty { parts.append("\(Int(fraction * 100))%") }
         if total > 0, bytesPerSecond >= 1, total > done { parts.append(Format.timeLeft(Double(total - done) / bytesPerSecond)) }
         if finished.count - troubled > 0 { parts.append("\(finished.count - troubled) done") }
-        if troubled > 0 { parts.append(troubled == 1 ? "1 needs a look" : "\(troubled) need a look") }
-        summary.stringValue = parts.joined(separator: " · ")
         summary.font = Fonts.ui(.medium, delta: -1)
-        summary.textColor = troubled > 0 ? Palette.mark : Palette.fg1
+        summaryText = parts.joined(separator: " · ")
+        attention = troubled == 0 ? "" : troubled == 1 ? "1 needs a look" : "\(troubled) need a look"
 
         overall.doubleValue = fraction
         overall.isHidden = active.isEmpty
@@ -519,7 +532,13 @@ final class JobsPanel: ColorView {
             }
         }
         rows.isHidden = shown.isEmpty
-        if !collapsed, jobs.count > shown.count { summary.stringValue += " · \(jobs.count - shown.count) more not shown" }
+        if !collapsed, jobs.count > shown.count { summaryText += " · \(jobs.count - shown.count) more not shown" }
+        // Only the part about trouble is coloured: jobs that run fine must not look alarming because another failed.
+        let line = NSMutableAttributedString(string: summaryText, attributes: [.foregroundColor: Palette.fg1])
+        if !attention.isEmpty {
+            line.append(NSAttributedString(string: (summaryText.isEmpty ? "" : " · ") + attention, attributes: [.foregroundColor: Palette.mark]))
+        }
+        summary.attributedStringValue = line
     }
 
     /// A slow pulse: enough to see at a glance that something runs, without drawing the eye all the time.
@@ -530,7 +549,7 @@ final class JobsPanel: ColorView {
         guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let pulse = CABasicAnimation(keyPath: "opacity")
         pulse.fromValue = 1
-        pulse.toValue = 0.25
+        pulse.toValue = 0.4
         pulse.duration = 0.9
         pulse.autoreverses = true
         pulse.repeatCount = .infinity
