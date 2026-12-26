@@ -27,6 +27,8 @@ public sealed class AppSettings
     public string Editor { get; set; } = "notepad.exe";
     /// Shows what the file system marks as hidden and names that start with a dot. Off: they are left out everywhere.
     public bool ShowHidden { get; set; }
+    /// The jobs panel shows only its header.
+    public bool JobsCollapsed { get; set; }
     /// The system-wide key that brings the window to the front; empty switches it off. Alt+Space, the Mac's
     /// default, opens the window menu on Windows, and Ctrl+Alt+Space is taken by other assistants' quick-entry
     /// windows, hence this combination.

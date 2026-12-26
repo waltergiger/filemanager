@@ -529,6 +529,8 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonForegroundColor = ink;
         AppWindow.TitleBar.ButtonHoverForegroundColor = ink;
         foreach (var pane in Panes) pane.Restyle();
+        foreach (var job in jobs) job.Restyle();
+        ShowJobsHeader();
         ShowNavigation();
     }
 
@@ -937,6 +939,7 @@ public sealed partial class MainWindow : Window
         {
             if (!seen.Contains(jobs[i].Id)) jobs.RemoveAt(i);
         }
+        ShowJobsHeader();
         // The core does not say which folders a job touched, so both panes look again.
         if (ended)
         {
@@ -946,6 +949,64 @@ public sealed partial class MainWindow : Window
                 Nav(pane).RefreshTree();
             }
         }
+    }
+
+    private bool pulsing;
+
+    private void ShowJobsHeader()
+    {
+        JobsPanel.Visibility = jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var running = jobs.Where(j => j.IsRunning).ToList();
+        // Begin starts the animation over, so it is called only when the state changes.
+        if (running.Count > 0 != pulsing)
+        {
+            pulsing = running.Count > 0;
+            if (pulsing) JobsPulse.Begin(); else { JobsPulse.Stop(); JobsDot.Opacity = 1; }
+        }
+        if (jobs.Count == 0) return;
+
+        var open = jobs.Where(j => j.IsActive).ToList();
+        int cancelling = open.Count(j => j.Cancelling), paused = open.Count(j => j.State == "paused" && !j.Cancelling),
+            waiting = open.Count(j => j.State == "queued" && !j.Cancelling), troubled = jobs.Count(j => j.Troubled),
+            done = jobs.Count - open.Count - troubled;
+        var parts = new List<string>();
+        if (running.Count > 0) parts.Add(running.Count == 1 ? "1 job running" : $"{running.Count} jobs running");
+        if (cancelling > 0) parts.Add($"{cancelling} cancelling");
+        if (paused > 0) parts.Add($"{paused} paused");
+        if (waiting > 0) parts.Add($"{waiting} waiting");
+        double rate = running.Sum(j => j.BytesPerSecond);
+        long total = open.Sum(j => j.BytesTotal), reached = open.Sum(j => j.BytesDone);
+        var fraction = total > 0 ? Math.Min(1, (double)reached / total) : open.Count > 0 ? open.Average(j => j.Fraction) : 1;
+        if (running.Count > 0 && rate >= 1) parts.Add(JobRow.Rate(rate));
+        if (open.Count > 0) parts.Add($"{(int)(fraction * 100)}%");
+        long left = running.Sum(j => j.BytesTotal - j.BytesDone);
+        if (rate >= 1 && left > 0) parts.Add(JobRow.TimeLeft(left / rate));
+        if (done > 0) parts.Add($"{done} done");
+
+        // Only the part about trouble is coloured: jobs that run fine must not look alarming because another failed.
+        var attention = troubled == 0 ? "" : troubled == 1 ? "1 needs a look" : $"{troubled} need a look";
+        JobsSummary.Text = string.Join(" · ", parts);
+        JobsAttention.Text = attention.Length == 0 ? "" : (parts.Count > 0 ? " · " : "") + attention;
+        JobsAttention.Foreground = Palette.Brush("Mark");
+        JobsDot.Fill = Palette.Brush(running.Count > 0 ? "Accent" : troubled > 0 ? "Mark" : "Off");
+        JobsOverall.Value = fraction * 100;
+        JobsOverall.Visibility = open.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        JobsClear.Visibility = open.Count < jobs.Count ? Visibility.Visible : Visibility.Collapsed;
+        var collapsed = AppSettings.Current.JobsCollapsed;
+        JobsRows.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        JobsChevron.Glyph = collapsed ? "\uE76C" : "\uE70D";
+    }
+
+    private void JobsHeader_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        AppSettings.Current.JobsCollapsed = !AppSettings.Current.JobsCollapsed;
+        AppSettings.Save();
+        ShowJobsHeader();
+    }
+
+    private void JobsClear_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var id in jobs.Where(j => !j.IsActive).Select(j => j.Id).ToList()) _ = JobCall("jobs.dismiss", id);
     }
 
     private async Task DismissLater(long id)

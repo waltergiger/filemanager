@@ -70,37 +70,72 @@
             <local:NavigationView x:Name="RightNav" Grid.Column="6" />
         </Grid>
 
-        <!-- Transfers strip: one line per background job; empty and invisible when nothing runs. -->
-        <ItemsControl x:Name="Transfers" Grid.Row="2" IsTabStop="False" Background="{ThemeResource Bg2}"
-                      BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" MaxHeight="150">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="local:JobRow">
-                    <Grid Padding="12,5" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="260" />
-                            <ColumnDefinition Width="160" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" AutomationProperties.AutomationId="JobTitle" Text="{x:Bind Title, Mode=OneWay}" FontSize="12"
-                                   Foreground="{ThemeResource Fg1}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <ProgressBar Grid.Column="1" Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" IsTabStop="False" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <TextBlock AutomationProperties.AutomationId="JobDetail" Text="{x:Bind Detail, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource Dim}" />
-                            <TextBlock AutomationProperties.AutomationId="JobErrors" Text="{x:Bind Errors, Mode=OneWay}" Visibility="{x:Bind ErrorVisibility, Mode=OneWay}"
-                                       FontSize="11" Foreground="{ThemeResource Mark}" MaxLines="1" TextTrimming="CharacterEllipsis" MaxWidth="520"
-                                       ToolTipService.ToolTip="{x:Bind Errors, Mode=OneWay}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                            <Button Content="Pause" Tag="{x:Bind Id}" Click="JobPause_Click" Visibility="{x:Bind PauseVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
-                            <Button Content="Resume" Tag="{x:Bind Id}" Click="JobResume_Click" Visibility="{x:Bind ResumeVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
-                            <Button Content="Cancel" Tag="{x:Bind Id}" Click="JobCancel_Click" Visibility="{x:Bind CancelVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
-                            <Button Content="Dismiss" Tag="{x:Bind Id}" Click="JobDismiss_Click" Visibility="{x:Bind DismissVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" IsTabStop="False" />
-                        </StackPanel>
-                    </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <!-- Jobs panel: a header that sums up all background jobs and one row per job. A click on the header folds the
+             rows away; the header stays, so running work is never out of sight. Invisible when there is no job. -->
+        <Grid x:Name="JobsPanel" Grid.Row="2" Background="{ThemeResource Bg2}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Visibility="Collapsed">
+            <Grid.Resources>
+                <Storyboard x:Name="JobsPulse" RepeatBehavior="Forever" AutoReverse="True">
+                    <DoubleAnimation Storyboard.TargetName="JobsDot" Storyboard.TargetProperty="Opacity" From="1" To="0.4" Duration="0:0:0.7" />
+                </Storyboard>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="28" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" ColumnSpacing="12" Padding="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid x:Name="JobsHeader" Grid.Column="0" Background="Transparent" Tapped="JobsHeader_Tapped" ColumnSpacing="8"
+                      AutomationProperties.AutomationId="JobsHeader" AutomationProperties.Name="Background jobs"
+                      ToolTipService.ToolTip="Show or hide the jobs">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon x:Name="JobsChevron" Grid.Column="0" Glyph="&#xE70D;" FontSize="10" Foreground="{ThemeResource Dim}" VerticalAlignment="Center" />
+                    <Ellipse x:Name="JobsDot" Grid.Column="1" Width="8" Height="8" Fill="{ThemeResource Accent}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" AutomationProperties.AutomationId="JobsSummary" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource Fg1}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run x:Name="JobsSummary" /><Run x:Name="JobsAttention" /></TextBlock>
+                    <ProgressBar x:Name="JobsOverall" Grid.Column="3" Maximum="100" VerticalAlignment="Center" IsTabStop="False" />
+                </Grid>
+                <Button x:Name="JobsClear" Grid.Column="1" Content="Clear finished" Click="JobsClear_Click" FontSize="11" Padding="8,2" IsTabStop="False"
+                        VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+            <ScrollViewer x:Name="JobsRows" Grid.Row="1" MaxHeight="174" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+                <ItemsControl x:Name="Transfers" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:JobRow">
+                            <Grid Padding="12,0" Height="29" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ProgressBar Grid.Column="0" Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" IsTabStop="False"
+                                             Visibility="{x:Bind BarVisibility, Mode=OneWay}" />
+                                <TextBlock Grid.Column="1" AutomationProperties.AutomationId="JobDetail" Text="{x:Bind Line, Mode=OneWay}" FontSize="12"
+                                           Foreground="{x:Bind LineBrush, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind Errors, Mode=OneWay}" />
+                                <TextBlock Grid.Column="2" AutomationProperties.AutomationId="JobSpeed" Text="{x:Bind Speed, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{x:Bind SpeedBrush, Mode=OneWay}" VerticalAlignment="Center" MinWidth="76" TextAlignment="Right" />
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Content="Pause" Tag="{x:Bind Id}" Click="JobPause_Click" Visibility="{x:Bind PauseVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" MinWidth="64" IsTabStop="False" />
+                                    <Button Content="Resume" Tag="{x:Bind Id}" Click="JobResume_Click" Visibility="{x:Bind ResumeVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" MinWidth="64" IsTabStop="False" />
+                                    <Button Content="Cancel" Tag="{x:Bind Id}" Click="JobCancel_Click" Visibility="{x:Bind CancelVisibility, Mode=OneWay}" IsEnabled="{x:Bind CanCancel, Mode=OneWay}" FontSize="11" Padding="8,2" MinWidth="64" IsTabStop="False" />
+                                    <Button Content="Dismiss" Tag="{x:Bind Id}" Click="JobDismiss_Click" Visibility="{x:Bind DismissVisibility, Mode=OneWay}" FontSize="11" Padding="8,2" MinWidth="64" IsTabStop="False" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
 
         <!-- The function keys, as on the Mac: what each does, and a button for the mouse. They act on the active pane. -->
         <Grid x:Name="KeyBar" Grid.Row="3" Background="{ThemeResource Line}" ColumnSpacing="1" Padding="0,1,0,0">

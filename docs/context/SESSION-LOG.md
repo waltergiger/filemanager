@@ -554,4 +554,5 @@
 - Same day, after the owner granted access to the test copy: the panel was looked at and clicked through in dark and light; the flaws listed in STATUS were fixed, `JobSnapshot.cancelling` added with a test (21 engine tests). The meter's window is now 5 s.
 - Same day, on the owner's word: new disk image built from `0074c07`, put on the Gitea release `v1.1.0` in place of the old one (download compared, notes updated) and installed into `/Applications` from the image. Version and tag were left at 1.1.0 / `0ca85ae`, so the image is now well ahead of its tag.
 - Same day, on the owner's word: version 1.2.0 for the job engine and the jobs panel. `VERSION`, tag `v1.2.0`, Gitea release `v1.2.0` with `Dualis-1.2.0-arm64.dmg`. Release `v1.1.0` keeps the image it got earlier that day, which already holds the same code under the old number.
+- Same day, on the owner's word: the jobs panel written for the Windows app (`JobRow.cs`, `MainWindow.xaml(.cs)`, `AppSettings.cs`), no compiler here, so unbuilt. The list of what to do on the Windows notebook is at the end of `WINDOWS.md`. The Windows build of the core changes for 1.2.0 is pending too.
 

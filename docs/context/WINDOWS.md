@@ -112,3 +112,21 @@ _Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC 
 - After any change in `core/`, the Mac must still pass: the owner or the Mac session runs `cd core && swift test` and `./apps/macos/scripts/make-app.sh` there. Say in the session log that this check is pending.
 - Windows build output, `bin/`, `obj/` and `.build/` stay out of git.
 - Passwords only in Windows Credential Manager/DPAPI; nothing secret in `%APPDATA%\Dualis` files.
+
+## To do on Windows next (written on the Mac, 2026-12-26, version 1.2.0)
+None of this has been compiled on Windows. In this order:
+
+1. `git pull`, then `.\apps\windows\scripts\build.ps1 -Run`. Fix what does not compile and say what it was in the session log.
+   - Core, Windows-only file: `core/Sources/ProviderLocal/LocalProvider+Windows.swift` (`parallelTransfers` 4, task priority). The job engine itself (`core/Sources/Operations`) is shared and tested on the Mac.
+   - App: `JobRow.cs` (rewritten), the jobs panel in `MainWindow.xaml` (row 2) with `ShowJobsHeader`, `JobsHeader_Tapped`, `JobsClear_Click` in `MainWindow.xaml.cs`, `AppSettings.JobsCollapsed`. Likely trouble: the `Storyboard` named `JobsPulse` in `Grid.Resources`, the two named `Run`s in the header text, `x:Bind` of a `Brush` and of a nullable string to the tooltip.
+   - Also still unbuilt from before: the "Hidden" toggle in the header, and the items STATUS lists as "Written, not built and not run".
+2. `cd core; swift test --filter OperationsTests` (21 tests) on Windows.
+3. Look at the jobs panel in a scratch profile (`DUALIS_HOME`), dark and light:
+   - copy two large files and a folder of many small files at once: three rows, each with bar, text, speed on the right, Pause and Cancel; the header shows count, total speed, percent, time left, and its dot pulses;
+   - click the header: rows fold away, header stays and keeps counting; restart keeps the choice;
+   - Pause/Resume; Cancel shows "cancelling" with the button greyed, then "cancelled";
+   - a copy into a folder that does not exist: the row turns orange, says "ended with problems", has no bar, the header says "1 needs a look" in orange only for these words; "Clear finished" removes it;
+   - the click on "Clear finished" must not fold the panel.
+4. `.\apps\windows\scripts\make-dist.ps1` for `build\Dualis-1.2.0-win-x64.zip`, if a package is wanted.
+5. Update STATUS (move the lines from "written" to "works/checked"), add a SESSION-LOG entry, commit and push. Never commit `core/Package.resolved` changed by a Windows build.
+
