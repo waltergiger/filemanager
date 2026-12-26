@@ -168,6 +168,7 @@ stateDiagram-v2
 - Every copy, move and delete is a job in `OperationEngine`; a front end only submits and observes.
 - Job states: queued, running, paused, finished, cancelled. Conflict policy is chosen up front: skip, overwrite or keep both.
 - Progress is one stream of job snapshots; the transfers strip, `dualisctl jobs` and RPC subscribers read the same stream.
+- Since 2026-12-26 (D62): up to 8 jobs at once, several files of a job at once where both providers allow it, one chunk of read-ahead, and a speed (bytes and items per second) in every snapshot.
 - Copies between two volumes stream through the core; `copyNative` is used when both ends are on one provider that has a fast path.
 - Copies keep the source's modification time where the protocol allows.
 - Sync turns its plan into ordinary jobs.

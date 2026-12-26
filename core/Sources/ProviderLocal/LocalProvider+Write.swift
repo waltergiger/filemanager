@@ -67,9 +67,14 @@ extension LocalProvider {
         }
     }
 
+    /// Local disks take several files at once; four keeps an SSD busy without starving the rest of the system.
+    public nonisolated var parallelTransfers: Int { 4 }
+
     /// copyfile keeps permissions, dates, ACLs and extended attributes, and clones instantly on APFS when it can.
     public func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool {
-        try await Task.detached(priority: .utility) {
+        // Not .utility: that class is throttled on disk access and kept on the efficiency cores, which made a copy
+        // the user is waiting for the slowest thing on the machine.
+        try await Task.detached(priority: .userInitiated) {
             let state = copyfile_state_alloc()
             defer { copyfile_state_free(state) }
             let context = Unmanaged.passRetained(CopyContext(onBytes: onBytes, isCancelled: isCancelled))

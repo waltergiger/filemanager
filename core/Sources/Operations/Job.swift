@@ -39,8 +39,18 @@ public struct JobSnapshot: Sendable, Equatable, Identifiable {
     public var skipped = 0
     public var errors: [String] = []
     public var touched: [VFSPath] = []
+    /// Files and folders removed so far by a delete job, counted through the whole tree.
+    public var removed = 0
+    /// Measured over the last few seconds; zero while nothing moves, which is how a stalled job shows.
+    public var bytesPerSecond: Double = 0
+    public var itemsPerSecond: Double = 0
 
     public var isActive: Bool { state == .queued || state == .running || state == .paused }
+
+    public var secondsLeft: Double? {
+        guard state == .running, bytesPerSecond >= 1, bytesTotal > bytesDone else { return nil }
+        return Double(bytesTotal - bytesDone) / bytesPerSecond
+    }
 
     public var fraction: Double {
         if bytesTotal > 0 { return min(1, Double(bytesDone) / Double(bytesTotal)) }
@@ -48,12 +58,63 @@ public struct JobSnapshot: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Rate over a sliding window. A window (not a running average) so the number follows the transfer and drops to zero
+/// within seconds when nothing arrives any more.
+public struct SpeedMeter: Sendable {
+    private var samples: [(at: Double, bytes: Int64, items: Int)] = []
+    private let window: Double
+
+    public init(window: Double = 3) { self.window = window }
+
+    public mutating func sample(at time: Double, bytes: Int64, items: Int) {
+        samples.append((time, bytes, items))
+        while samples.count > 2, samples[1].at <= time - window { samples.removeFirst() }
+    }
+
+    public mutating func reset() { samples = [] }
+
+    private var span: Double {
+        guard let first = samples.first, let last = samples.last else { return 0 }
+        return last.at - first.at
+    }
+
+    public var bytesPerSecond: Double {
+        // Too short a span turns one chunk into an absurd rate.
+        guard span >= 0.25, let first = samples.first, let last = samples.last else { return 0 }
+        return max(0, Double(last.bytes - first.bytes) / span)
+    }
+
+    public var itemsPerSecond: Double {
+        guard span >= 0.25, let first = samples.first, let last = samples.last else { return 0 }
+        return max(0, Double(last.items - first.items) / span)
+    }
+}
+
+/// Bytes of all files of a job that are in flight right now.
 final class ProgressBox: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Int64 = 0
 
-    func set(_ v: Int64) { lock.lock(); value = v; lock.unlock() }
+    func add(_ d: Int64) { lock.lock(); value += d; lock.unlock() }
+    func reset() { lock.lock(); value = 0; lock.unlock() }
     func get() -> Int64 { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+/// One file's share of the job's in-flight bytes; several files of a job are copied at the same time.
+final class FileProgress: @unchecked Sendable {
+    private let total: ProgressBox
+    private let lock = NSLock()
+    private var mine: Int64 = 0
+
+    init(_ total: ProgressBox) { self.total = total }
+
+    func set(_ v: Int64) {
+        lock.lock()
+        let d = v - mine
+        mine = v
+        lock.unlock()
+        total.add(d)
+    }
 }
 
 final class Flag: @unchecked Sendable {

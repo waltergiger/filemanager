@@ -151,6 +151,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         transfers.onCancel = { [weak self] id, active in
             Task { active ? await self?.service.cancelJob(id) : await self?.service.dismissJob(id) }
         }
+        transfers.onClear = { [weak self] ids in
+            Task { for id in ids { await self?.service.dismissJob(id) } }
+        }
         transfers.isHidden = true
         let root = NSStackView(views: [row, transfers, keys])
         root.orientation = .vertical
@@ -363,10 +366,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PaneHost
         }
     }
 
-    let transfers = TransfersView()
+    let transfers = JobsPanel()
     private var settled = Set<UInt64>()
 
+    /// Held while jobs run. Without it macOS naps an app that is not in front: its timers and its disk and network
+    /// access are throttled, and a copy started before switching to another program crawls. It also keeps the Mac
+    /// from going to sleep in the middle of a transfer; the display may still sleep.
+    private var jobActivity: NSObjectProtocol?
+
+    private func holdAwake(_ busy: Bool) {
+        if busy, jobActivity == nil {
+            jobActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Copying, moving or deleting files")
+        } else if !busy, let activity = jobActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            jobActivity = nil
+        }
+    }
+
     private func jobsChanged(_ jobs: [JobSnapshot]) {
+        holdAwake(jobs.contains { $0.state == .running || $0.state == .queued })
         transfers.render(jobs)
         lastJobs = jobs
         for job in jobs where !job.isActive && settled.insert(job.id).inserted {

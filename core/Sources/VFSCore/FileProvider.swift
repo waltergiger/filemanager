@@ -64,6 +64,10 @@ public protocol FileProvider: Sendable {
 
     /// Fast path for a copy inside one provider (clone, server-side copy). Returns false when the provider has none.
     func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool
+
+    /// How many files of one job may be read or written here at the same time. One unless the provider is known to
+    /// take concurrent transfers: a single control connection (FTP) or an untested server must not be flooded.
+    nonisolated var parallelTransfers: Int { get }
 }
 
 extension FileProvider {
@@ -74,6 +78,7 @@ extension FileProvider {
     public func read(_ path: String, offset: Int64, length: Int) async throws -> Data { throw VFSError.unsupported }
     public func write(_ path: String, offset: Int64, data: Data) async throws { throw VFSError.unsupported }
     public func finishWrite(_ path: String, commit: Bool) async throws {}
+    public nonisolated var parallelTransfers: Int { 1 }
     public func setModified(_ path: String, to time: Double) async throws { throw VFSError.unsupported }
     public func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool { false }
 }

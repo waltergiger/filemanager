@@ -235,9 +235,11 @@ public struct LocalProvider: FileProvider {
     }
 
     /// CopyFileEx keeps attributes, dates and alternate streams, and clones blocks on ReFS when it can.
+    public nonisolated var parallelTransfers: Int { 4 }
+
     public func copyNative(_ from: String, to: String, onBytes: @escaping @Sendable (Int64) -> Void, isCancelled: @escaping @Sendable () -> Bool) async throws -> Bool {
         let source = try WinPath.required(from), target = try WinPath.required(to)
-        return try await Task.detached(priority: .utility) {
+        return try await Task.detached(priority: .userInitiated) {
             let context = Unmanaged.passRetained(CopyContext(onBytes: onBytes, isCancelled: isCancelled))
             defer { context.release() }
             let progress: LPPROGRESS_ROUTINE = { _, transferred, _, _, _, _, _, _, raw in

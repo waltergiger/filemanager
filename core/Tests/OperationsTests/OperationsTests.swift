@@ -43,7 +43,7 @@ private final class Sandbox {
 }
 
 private func engine(chunk: Int = 1 << 20) -> OperationEngine {
-    OperationEngine(maxConcurrent: 2, chunkSize: chunk) { path in
+    OperationEngine(maxConcurrent: 2, chunkSize: chunk, maxChunkSize: chunk) { path in
         if path.volume == "remote" { return StreamOnlyProvider() }
         return LocalProvider()
     }
@@ -199,4 +199,189 @@ private func engine(chunk: Int = 1 << 20) -> OperationEngine {
     for i in 0..<3 { #expect(box.text("out\(i)/c.bin")?.count == 300_000) }
     await e.dismiss(ids[0])
     #expect(await e.snapshots().count == 2)
+}
+
+// MARK: Parallel work and throughput
+
+/// Counts what happens at the same time, and is slow enough for it to show.
+private final class Gauge: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reads = 0, writes = 0
+    private(set) var mostWrites = 0
+    private(set) var readCalls = 0
+    private(set) var overlapped = false
+
+    func enter(read: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if read { reads += 1; readCalls += 1 } else { writes += 1 }
+        mostWrites = max(mostWrites, writes)
+        if reads > 0 && writes > 0 { overlapped = true }
+    }
+
+    func leave(read: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if read { reads -= 1 } else { writes -= 1 }
+    }
+}
+
+private struct SlowProvider: FileProvider {
+    let base = LocalProvider()
+    let gauge: Gauge
+    var width = 1
+    var pause: Duration = .milliseconds(20)
+
+    var parallelTransfers: Int { width }
+    func list(_ path: String) -> AsyncThrowingStream<[Entry], Error> { base.list(path) }
+    func stat(_ path: String) async throws -> Entry { try await base.stat(path) }
+    func mkdir(_ path: String) async throws { try await base.mkdir(path) }
+    func remove(_ path: String) async throws { try await base.remove(path) }
+    func read(_ path: String, offset: Int64, length: Int) async throws -> Data {
+        gauge.enter(read: true)
+        defer { gauge.leave(read: true) }
+        try await Task.sleep(for: pause)
+        return try await base.read(path, offset: offset, length: length)
+    }
+    func write(_ path: String, offset: Int64, data: Data) async throws {
+        gauge.enter(read: false)
+        defer { gauge.leave(read: false) }
+        try await Task.sleep(for: pause)
+        try await base.write(path, offset: offset, data: data)
+    }
+}
+
+private func slowEngine(_ gauge: Gauge, width: Int, chunk: Int = 1 << 20, largest: Int? = nil, pause: Duration = .milliseconds(20)) -> OperationEngine {
+    OperationEngine(maxConcurrent: 8, chunkSize: chunk, maxChunkSize: largest ?? chunk) { _ in SlowProvider(gauge: gauge, width: width, pause: pause) }
+}
+
+@Test func severalFilesOfOneJobAreCopiedAtOnceWhereTheProviderAllowsIt() async throws {
+    let box = try Sandbox()
+    for i in 0..<12 { try box.write("src/tree/f\(i).txt", "file \(i)") }
+    let gauge = Gauge()
+    let e = slowEngine(gauge, width: 4)
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/tree", volume: "a")], destination: box.path("dst", volume: "b")))))
+    #expect(done.errors.isEmpty)
+    #expect(done.filesDone == done.filesTotal)
+    for i in 0..<12 { #expect(box.text("dst/tree/f\(i).txt") == "file \(i)") }
+    #expect(box.text("dst/tree/deep/c.bin")?.count == 300_000)
+    #expect(gauge.mostWrites > 1)
+    #expect(gauge.mostWrites <= 4)
+    #expect(done.bytesDone == done.bytesTotal)
+}
+
+@Test func aProviderThatTakesOneTransferGetsOne() async throws {
+    let box = try Sandbox()
+    for i in 0..<6 { try box.write("src/tree/f\(i).txt", "file \(i)") }
+    let gauge = Gauge()
+    let e = slowEngine(gauge, width: 1)
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/tree", volume: "a")], destination: box.path("dst", volume: "b")))))
+    #expect(done.errors.isEmpty)
+    #expect(gauge.mostWrites == 1)
+}
+
+@Test func theNextChunkIsReadWhileThisOneIsWritten() async throws {
+    let box = try Sandbox()
+    let gauge = Gauge()
+    let e = slowEngine(gauge, width: 1, chunk: 32 * 1024)
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/tree/deep/c.bin", volume: "a")], destination: box.path("dst", volume: "b")))))
+    #expect(done.errors.isEmpty)
+    #expect(gauge.overlapped)
+    let copy = try Data(contentsOf: box.root.appendingPathComponent("dst/c.bin"))
+    #expect(copy == Data(String(repeating: "x", count: 300_000).utf8))
+}
+
+@Test func aFileOfExactlyWholeChunksAndAnEmptyFileSurviveTheReadAhead() async throws {
+    let box = try Sandbox()
+    try box.write("src/exact.bin", String(repeating: "y", count: 4 * 4096))
+    try box.write("src/empty.bin", "")
+    let e = slowEngine(Gauge(), width: 1, chunk: 4096)
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/exact.bin", volume: "a"), box.path("src/empty.bin", volume: "a")], destination: box.path("dst", volume: "b")))))
+    #expect(done.errors.isEmpty)
+    #expect(box.text("dst/exact.bin")?.count == 4 * 4096)
+    #expect(box.text("dst/empty.bin") == "")
+}
+
+@Test func aRunningJobReportsItsSpeedAndTheTimeLeft() async throws {
+    let box = try Sandbox()
+    try box.write("src/big.bin", String(repeating: "z", count: 2_000_000))
+    let e = slowEngine(Gauge(), width: 1, chunk: 32 * 1024)
+    let id = await e.submit(JobRequest(kind: .copy, sources: [box.path("src/big.bin", volume: "a")], destination: box.path("dst", volume: "b")))
+    var fastest = 0.0
+    var sawTimeLeft = false
+    for await jobs in await e.updates() {
+        guard let job = jobs.first(where: { $0.id == id }) else { break }
+        fastest = max(fastest, job.bytesPerSecond)
+        if job.secondsLeft != nil { sawTimeLeft = true }
+        if !job.isActive { break }
+    }
+    #expect(fastest > 100_000)
+    #expect(sawTimeLeft)
+    let done = try #require(await e.wait(id))
+    #expect(done.bytesPerSecond == 0)
+    #expect(box.text("dst/big.bin")?.count == 2_000_000)
+}
+
+@Test func fiveJobsStartedTogetherAllRunTogether() async throws {
+    let box = try Sandbox()
+    for i in 0..<5 {
+        try box.write("src/j\(i).bin", String(repeating: "q", count: 400_000))
+        try box.fm.createDirectory(at: box.root.appendingPathComponent("dst/\(i)"), withIntermediateDirectories: true)
+    }
+    let e = slowEngine(Gauge(), width: 1, chunk: 32 * 1024)
+    var ids: [UInt64] = []
+    for i in 0..<5 {
+        ids.append(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/j\(i).bin", volume: "a")], destination: box.path("dst/\(i)", volume: "b"))))
+    }
+    var mostRunning = 0
+    for await jobs in await e.updates() {
+        mostRunning = max(mostRunning, jobs.filter { $0.state == .running }.count)
+        if jobs.allSatisfy({ !$0.isActive }) { break }
+    }
+    #expect(mostRunning == 5)
+    for i in 0..<5 { #expect(box.text("dst/\(i)/j\(i).bin")?.count == 400_000) }
+}
+
+@Test func keepBothGivesFilesCopiedAtOnceDifferentNames() async throws {
+    let box = try Sandbox()
+    try box.fm.createDirectory(at: box.root.appendingPathComponent("one"), withIntermediateDirectories: true)
+    try box.fm.createDirectory(at: box.root.appendingPathComponent("two"), withIntermediateDirectories: true)
+    try box.write("one/n.txt", "first")
+    try box.write("two/n.txt", "second")
+    try box.write("dst/n.txt", "there")
+    let e = slowEngine(Gauge(), width: 4)
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("one/n.txt", volume: "a"), box.path("two/n.txt", volume: "a")], destination: box.path("dst", volume: "b"), conflict: .keepBoth))))
+    #expect(done.errors.isEmpty)
+    #expect(box.text("dst/n.txt") == "there")
+    #expect(Set([box.text("dst/n (2).txt"), box.text("dst/n (3).txt")]) == ["first", "second"])
+}
+
+@Test func deletingATreeCountsWhatItRemoves() async throws {
+    let box = try Sandbox()
+    let e = engine()
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .delete(toTrash: false), sources: [box.path("src/tree")]))))
+    #expect(done.errors.isEmpty)
+    #expect(!box.exists("src/tree"))
+    #expect(done.removed == 4)
+}
+
+@Test func theMeterFollowsTheTransferAndFallsToZeroWhenItStalls() {
+    var meter = SpeedMeter(window: 3)
+    #expect(meter.bytesPerSecond == 0)
+    for i in 0...10 { meter.sample(at: Double(i) * 0.5, bytes: Int64(i) * 5_000_000, items: i) }
+    #expect(abs(meter.bytesPerSecond - 10_000_000) < 1)
+    #expect(abs(meter.itemsPerSecond - 2) < 0.001)
+    for i in 11...20 { meter.sample(at: Double(i) * 0.5, bytes: 50_000_000, items: 10) }
+    #expect(meter.bytesPerSecond == 0)
+    meter.reset()
+    #expect(meter.bytesPerSecond == 0)
+}
+
+@Test func chunksGrowWhileTheLinkKeepsUp() async throws {
+    let box = try Sandbox()
+    let gauge = Gauge()
+    let e = slowEngine(gauge, width: 1, chunk: 4096, largest: 64 * 1024, pause: .milliseconds(1))
+    let done = try #require(await e.wait(await e.submit(JobRequest(kind: .copy, sources: [box.path("src/tree/deep/c.bin", volume: "a")], destination: box.path("dst", volume: "b")))))
+    #expect(done.errors.isEmpty)
+    #expect(box.text("dst/c.bin")?.count == 300_000)
+    // 74 reads at a fixed 4 K; growing to 64 K needs about a dozen.
+    #expect(gauge.readCalls < 20)
 }

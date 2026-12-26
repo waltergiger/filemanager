@@ -267,18 +267,22 @@ extension MainWindowController {
     }
 }
 
-final class TransfersView: ColorView {
+/// One background job: bar, what it is doing and how fast, and its two buttons.
+private final class JobRowView: NSView {
     var onPause: ((UInt64, Bool) -> Void)?
     var onCancel: ((UInt64, Bool) -> Void)?
 
     private let text = label(font: .systemFont(ofSize: 12), color: Palette.fg1)
+    private let speed = label(font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium), color: Palette.accent)
     private let bar = NSProgressIndicator()
     private let pauseButton = NSButton(title: "Pause", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
-    private var shown: JobSnapshot?
+    private var job: JobSnapshot
 
-    init() {
-        super.init(Palette.bg1)
+    init(_ job: JobSnapshot) {
+        self.job = job
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
         bar.isIndeterminate = false
         bar.minValue = 0
         bar.maxValue = 1
@@ -294,28 +298,29 @@ final class TransfersView: ColorView {
         cancelButton.action = #selector(cancelTapped)
         text.lineBreakMode = .byTruncatingTail
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        [text, bar, pauseButton, cancelButton].forEach(addSubview)
+        speed.alignment = .right
+        speed.setContentCompressionResistancePriority(.required, for: .horizontal)
+        speed.setContentHuggingPriority(.required, for: .horizontal)
+        [bar, text, speed, pauseButton, cancelButton].forEach(addSubview)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 30),
-            bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12), bar.widthAnchor.constraint(equalToConstant: 180),
+            heightAnchor.constraint(equalToConstant: 28),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12), bar.widthAnchor.constraint(equalToConstant: 160),
             bar.centerYAnchor.constraint(equalTo: centerYAnchor),
             text.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 12), text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: pauseButton.leadingAnchor, constant: -12),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: speed.leadingAnchor, constant: -12),
+            speed.trailingAnchor.constraint(equalTo: pauseButton.leadingAnchor, constant: -12), speed.centerYAnchor.constraint(equalTo: centerYAnchor),
+            // Both buttons keep their place when Pause is hidden, so the speeds of all rows stay in one column.
+            pauseButton.widthAnchor.constraint(equalToConstant: 64), cancelButton.widthAnchor.constraint(equalToConstant: 64),
             cancelButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12), cancelButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             pauseButton.trailingAnchor.constraint(equalTo: cancelButton.leadingAnchor, constant: -8), pauseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        render(job)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func render(_ jobs: [JobSnapshot]) {
-        // Running work first; otherwise the most recent result that still needs to be read.
-        shown = jobs.first { $0.state == .running || $0.state == .paused } ?? jobs.first { $0.isActive } ?? jobs.last
-        guard let job = shown else {
-            isHidden = true
-            return
-        }
-        isHidden = false
+    func render(_ job: JobSnapshot) {
+        self.job = job
         bar.doubleValue = job.isActive ? job.fraction : 1
         pauseButton.isHidden = !(job.state == .running || job.state == .paused)
         pauseButton.title = job.state == .paused ? "Resume" : "Pause"
@@ -324,12 +329,21 @@ final class TransfersView: ColorView {
 
         var parts = [job.title]
         switch job.state {
-        case .queued: parts.append("queued")
+        case .queued: parts.append("waiting")
         case .running, .paused:
             if job.state == .paused { parts.append("paused") }
-            parts.append("\(Int(job.fraction * 100))%")
-            parts.append("\(job.filesDone) of \(job.filesTotal)")
-            if job.bytesTotal > 0 { parts.append("\(Format.size(job.bytesDone)) of \(Format.size(job.bytesTotal))") }
+            if job.bytesTotal > 0 {
+                parts.append("\(Int(job.fraction * 100))%")
+                parts.append("\(job.filesDone) of \(job.filesTotal)")
+                parts.append("\(Format.size(job.bytesDone)) of \(Format.size(job.bytesTotal))")
+            } else if job.removed > 0 {
+                parts.append("\(job.removed) removed")
+            } else if job.filesTotal > 0 && job.filesDone > 0 {
+                parts.append("\(job.filesDone) of \(job.filesTotal)")
+            } else {
+                parts.append("preparing")
+            }
+            if let left = job.secondsLeft { parts.append(Format.timeLeft(left)) }
             if !job.current.isEmpty { parts.append(job.current) }
         case .finished: parts.append("done")
         case .cancelled: parts.append("cancelled")
@@ -338,18 +352,199 @@ final class TransfersView: ColorView {
         if let first = job.errors.first {
             parts.append(job.errors.count == 1 ? first : "\(job.errors.count) problems, first: \(first)")
         }
-        let others = jobs.filter(\.isActive).count - (job.isActive ? 1 : 0)
-        if others > 0 { parts.append("+\(others) more") }
         text.stringValue = parts.joined(separator: " · ")
+        text.toolTip = text.stringValue
         text.textColor = job.errors.isEmpty && job.skipped == 0 ? Palette.fg1 : Palette.mark
+
+        speed.stringValue = JobsPanel.pace(job)
+        // Zero while it should be moving is the one thing the user must not miss.
+        speed.textColor = job.state == .running && job.bytesTotal > 0 && job.bytesPerSecond < 1 ? Palette.mark : Palette.accent
     }
 
-    @objc private func pauseTapped() {
-        if let job = shown { onPause?(job.id, job.state == .paused) }
+    @objc private func pauseTapped() { onPause?(job.id, job.state == .paused) }
+    @objc private func cancelTapped() { onCancel?(job.id, job.isActive) }
+}
+
+/// The background jobs above the function keys. A header that is always there while jobs exist, and one row per
+/// job below it. Collapsed, the header alone says how many run, how fast and how far, and its dot keeps pulsing.
+final class JobsPanel: ColorView {
+    var onPause: ((UInt64, Bool) -> Void)?
+    var onCancel: ((UInt64, Bool) -> Void)?
+    var onClear: (([UInt64]) -> Void)?
+
+    private static let collapsedKey = "jobsCollapsed"
+    private static let mostRows = 6
+
+    private let chevron = NSImageView()
+    private let dot = ColorView(Palette.accent)
+    private let summary = label(font: .systemFont(ofSize: 12, weight: .medium), color: Palette.fg1)
+    private let overall = NSProgressIndicator()
+    private let clearButton = NSButton(title: "Clear finished", target: nil, action: nil)
+    private let header = NSView()
+    private let rows = NSStackView()
+    private var rowViews: [UInt64: JobRowView] = [:]
+    private var jobs: [JobSnapshot] = []
+    private var pulsing = false
+    private var collapsed = UserDefaults.standard.bool(forKey: JobsPanel.collapsedKey)
+
+    init() {
+        super.init(Palette.bg1)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        chevron.contentTintColor = Palette.dim
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        dot.layer?.cornerRadius = 4
+        overall.isIndeterminate = false
+        overall.minValue = 0
+        overall.maxValue = 1
+        overall.controlSize = .small
+        overall.translatesAutoresizingMaskIntoConstraints = false
+        clearButton.bezelStyle = .recessed
+        clearButton.controlSize = .small
+        clearButton.target = self
+        clearButton.action = #selector(clearTapped)
+        clearButton.translatesAutoresizingMaskIntoConstraints = false
+        summary.lineBreakMode = .byTruncatingTail
+        summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        [chevron, dot, summary, overall, clearButton].forEach(header.addSubview)
+        header.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggle)))
+        header.setAccessibilityElement(true)
+        header.setAccessibilityRole(.disclosureTriangle)
+        header.setAccessibilityLabel("Background jobs")
+
+        rows.orientation = .vertical
+        rows.spacing = 0
+        rows.alignment = .leading
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        let stack = NSStackView(views: [header, rows])
+        stack.orientation = .vertical
+        stack.spacing = 0
+        stack.alignment = .leading
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            header.widthAnchor.constraint(equalTo: stack.widthAnchor), rows.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            header.heightAnchor.constraint(equalToConstant: 26),
+            chevron.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10), chevron.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 12),
+            dot.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 8), dot.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            dot.widthAnchor.constraint(equalToConstant: 8), dot.heightAnchor.constraint(equalToConstant: 8),
+            summary.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 8), summary.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            overall.leadingAnchor.constraint(equalTo: summary.trailingAnchor, constant: 12), overall.widthAnchor.constraint(equalToConstant: 140),
+            overall.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            overall.trailingAnchor.constraint(lessThanOrEqualTo: clearButton.leadingAnchor, constant: -12),
+            clearButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12), clearButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+        ])
     }
 
-    @objc private func cancelTapped() {
-        if let job = shown { onCancel?(job.id, job.isActive) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// What a job is doing per second, or nothing when it has no pace to show.
+    static func pace(_ job: JobSnapshot) -> String {
+        guard job.state == .running else { return "" }
+        if job.bytesTotal > 0 { return Format.rate(job.bytesPerSecond) }
+        if job.itemsPerSecond >= 0.5 { return "\(Int(job.itemsPerSecond.rounded())) items/s" }
+        return ""
+    }
+
+    func render(_ jobs: [JobSnapshot]) {
+        self.jobs = jobs
+        isHidden = jobs.isEmpty
+        guard !jobs.isEmpty else {
+            rowViews.values.forEach { $0.removeFromSuperview() }
+            rowViews = [:]
+            return setPulsing(false)
+        }
+
+        let running = jobs.filter { $0.state == .running }
+        let paused = jobs.filter { $0.state == .paused }.count
+        let waiting = jobs.filter { $0.state == .queued }.count
+        let finished = jobs.filter { !$0.isActive }
+        let troubled = finished.filter { !$0.errors.isEmpty || $0.skipped > 0 }.count
+
+        var parts: [String] = []
+        if !running.isEmpty { parts.append(running.count == 1 ? "1 job running" : "\(running.count) jobs running") }
+        if paused > 0 { parts.append("\(paused) paused") }
+        if waiting > 0 { parts.append("\(waiting) waiting") }
+        let bytesPerSecond = running.reduce(0) { $0 + $1.bytesPerSecond }
+        if running.contains(where: { $0.bytesTotal > 0 }) { parts.append(Format.rate(bytesPerSecond)) }
+        let active = jobs.filter(\.isActive)
+        let total = active.reduce(Int64(0)) { $0 + $1.bytesTotal }
+        let done = active.reduce(Int64(0)) { $0 + $1.bytesDone }
+        let fraction = total > 0 ? Double(done) / Double(total) : (active.isEmpty ? 1 : active.map(\.fraction).reduce(0, +) / Double(active.count))
+        if !active.isEmpty { parts.append("\(Int(fraction * 100))%") }
+        if total > 0, bytesPerSecond >= 1, total > done { parts.append(Format.timeLeft(Double(total - done) / bytesPerSecond)) }
+        if finished.count - troubled > 0 { parts.append("\(finished.count - troubled) done") }
+        if troubled > 0 { parts.append(troubled == 1 ? "1 needs a look" : "\(troubled) need a look") }
+        summary.stringValue = parts.joined(separator: " · ")
+        summary.font = Fonts.ui(.medium, delta: -1)
+        summary.textColor = troubled > 0 ? Palette.mark : Palette.fg1
+
+        overall.doubleValue = fraction
+        overall.isHidden = active.isEmpty
+        clearButton.isHidden = finished.isEmpty
+        dot.color = !running.isEmpty ? Palette.accent : troubled > 0 ? Palette.mark : paused + waiting > 0 ? Palette.off : Palette.ok
+        setPulsing(!running.isEmpty)
+        chevron.image = NSImage(systemSymbolName: collapsed ? "chevron.right" : "chevron.down", accessibilityDescription: collapsed ? "Show jobs" : "Hide jobs")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        header.toolTip = collapsed ? "Show the jobs" : "Hide the jobs; this line stays"
+
+        // Work in progress first, then what waits, then results that still need to be read.
+        let order: (JobSnapshot) -> Int = { $0.state == .running || $0.state == .paused ? 0 : $0.state == .queued ? 1 : 2 }
+        let shown = collapsed ? [] : Array(jobs.enumerated().sorted { (order($0.element), $0.offset) < (order($1.element), $1.offset) }.map(\.element).prefix(Self.mostRows))
+        let ids = Set(shown.map(\.id))
+        for (id, view) in rowViews where !ids.contains(id) {
+            view.removeFromSuperview()
+            rowViews[id] = nil
+        }
+        for (index, job) in shown.enumerated() {
+            let view = rowViews[job.id] ?? {
+                let v = JobRowView(job)
+                v.onPause = { [weak self] id, paused in self?.onPause?(id, paused) }
+                v.onCancel = { [weak self] id, active in self?.onCancel?(id, active) }
+                rowViews[job.id] = v
+                return v
+            }()
+            view.render(job)
+            if rows.arrangedSubviews.firstIndex(of: view) != index {
+                let isNew = view.superview == nil
+                if !isNew {
+                    rows.removeArrangedSubview(view)
+                    view.removeFromSuperview()
+                }
+                rows.insertArrangedSubview(view, at: min(index, rows.arrangedSubviews.count))
+                if isNew { view.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
+            }
+        }
+        rows.isHidden = shown.isEmpty
+        if !collapsed, jobs.count > shown.count { summary.stringValue += " · \(jobs.count - shown.count) more not shown" }
+    }
+
+    /// A slow pulse: enough to see at a glance that something runs, without drawing the eye all the time.
+    private func setPulsing(_ on: Bool) {
+        guard on != pulsing, let layer = dot.layer else { return }
+        pulsing = on
+        layer.removeAnimation(forKey: "pulse")
+        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 1
+        pulse.toValue = 0.25
+        pulse.duration = 0.9
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        layer.add(pulse, forKey: "pulse")
+    }
+
+    @objc private func toggle() {
+        collapsed.toggle()
+        UserDefaults.standard.set(collapsed, forKey: Self.collapsedKey)
+        render(jobs)
+    }
+
+    @objc private func clearTapped() {
+        onClear?(jobs.filter { !$0.isActive }.map(\.id))
     }
 }
 

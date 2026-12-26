@@ -5,13 +5,17 @@ import VFSCore
 public actor OperationEngine {
     public typealias Resolver = @Sendable (VFSPath) async throws -> any FileProvider
 
-    private final class Record {
+    // Only ever touched on the engine's actor; marked so the tasks that copy several files at once may carry it.
+    private final class Record: @unchecked Sendable {
         var snapshot: JobSnapshot
         let request: JobRequest
         var task: Task<Void, Never>?
         var paused = false
         let live = ProgressBox()
         let cancelled = Flag()
+        var meter = SpeedMeter()
+        /// Names handed out by "keep both" that are not on disk yet, so two files copied at once never get the same one.
+        var reserved = Set<VFSPath>()
 
         init(snapshot: JobSnapshot, request: JobRequest) {
             self.snapshot = snapshot
@@ -29,16 +33,20 @@ public actor OperationEngine {
     private let resolve: Resolver
     private let maxConcurrent: Int
     private let chunkSize: Int
+    private let maxChunkSize: Int
     private var records: [UInt64: Record] = [:]
     private var order: [UInt64] = []
     private var nextID: UInt64 = 1
     private var running = 0
     private var subscribers: [UUID: AsyncStream<[JobSnapshot]>.Continuation] = [:]
 
-    public init(maxConcurrent: Int = 2, chunkSize: Int = 1 << 20, resolve: @escaping Resolver) {
+    /// Eight jobs at once: each started job runs right away instead of waiting behind the others. A file starts
+    /// with chunks of `chunkSize` and grows them up to `maxChunkSize` while the link keeps up.
+    public init(maxConcurrent: Int = 8, chunkSize: Int = 1 << 20, maxChunkSize: Int = 8 << 20, resolve: @escaping Resolver) {
         self.resolve = resolve
         self.maxConcurrent = maxConcurrent
         self.chunkSize = chunkSize
+        self.maxChunkSize = max(chunkSize, maxChunkSize)
     }
 
     // MARK: Public API
@@ -74,6 +82,7 @@ public actor OperationEngine {
         guard let r = records[id], r.snapshot.state == .running else { return }
         r.paused = true
         r.snapshot.state = .paused
+        r.meter.reset()
         publish()
     }
 
@@ -114,7 +123,17 @@ public actor OperationEngine {
     private func current(_ r: Record) -> JobSnapshot {
         var s = r.snapshot
         s.bytesDone += r.live.get()
+        if s.state == .running {
+            s.bytesPerSecond = r.meter.bytesPerSecond
+            s.itemsPerSecond = r.meter.itemsPerSecond
+        }
         return s
+    }
+
+    private func measure(_ r: Record) {
+        guard r.snapshot.state == .running else { return }
+        r.meter.sample(at: Double(DispatchTime.now().uptimeNanoseconds) / 1e9, bytes: r.snapshot.bytesDone + r.live.get(),
+                       items: r.snapshot.filesDone + r.snapshot.removed)
     }
 
     private func publish() {
@@ -127,7 +146,8 @@ public actor OperationEngine {
             guard let r = records[id], r.snapshot.state == .queued, r.task == nil else { continue }
             running += 1
             r.snapshot.state = .running
-            r.task = Task { await self.run(r) }
+            // The user is waiting for it: background classes are throttled on disk and network access.
+            r.task = Task(priority: .userInitiated) { await self.run(r) }
         }
         publish()
     }
@@ -135,7 +155,8 @@ public actor OperationEngine {
     private func run(_ r: Record) async {
         let ticker = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: .milliseconds(200))
+                self.measure(r)
                 self.publish()
             }
         }
@@ -153,7 +174,8 @@ public actor OperationEngine {
             r.snapshot.state = .finished
         }
         ticker.cancel()
-        r.live.set(0)
+        r.live.reset()
+        r.reserved = []
         r.snapshot.current = ""
         running -= 1
         pump()
@@ -225,41 +247,56 @@ public actor OperationEngine {
         r.snapshot.filesTotal = r.snapshot.filesDone + items.count
         r.snapshot.bytesTotal = items.reduce(0) { $0 + $1.size }
 
+        // Folders first and in order, so every file finds its folder; then the files, several at a time.
         var copiedFolders: [VFSPath] = []
         var renamedRoots: [String: String] = [:]
-        for var item in items {
-            try await gate(r)
+        func retargeted(_ item: Item) -> Item {
+            var item = item
             for (from, to) in renamedRoots where item.target.path.hasPrefix(from + "/") {
                 item.target = VFSPath(volume: item.target.volume, path: to + item.target.path.dropFirst(from.count))
             }
+            return item
+        }
+        for folder in items where folder.isFolder {
+            try await gate(r)
+            var item = retargeted(folder)
             r.snapshot.current = item.source.lastComponent
             do {
-                let sourceProvider = try await resolve(item.source)
-                if item.isFolder {
-                    let existing = try? await destProvider.stat(item.target.path)
-                    if let existing, !existing.isDirectory || r.request.conflict == .keepBoth {
-                        guard let final = try await resolveConflict(r, target: item.target, provider: destProvider, isFolder: true) else {
-                            throw VFSError.exists
-                        }
-                        if final != item.target { renamedRoots[item.target.path] = final.path }
-                        item.target = final
-                        try await destProvider.mkdir(final.path)
-                    } else if existing == nil {
-                        try await destProvider.mkdir(item.target.path)
+                let existing = try? await destProvider.stat(item.target.path)
+                if let existing, !existing.isDirectory || r.request.conflict == .keepBoth {
+                    guard let final = try await resolveConflict(r, target: item.target, provider: destProvider, isFolder: true) else {
+                        throw VFSError.exists
                     }
-                    copiedFolders.append(item.source)
-                } else if let final = try await resolveConflict(r, target: item.target, provider: destProvider, isFolder: false) {
-                    try await copyFile(r, from: item.source, to: final, size: item.size, source: sourceProvider, dest: destProvider)
-                    if move { try await sourceProvider.remove(item.source.path) }
+                    if final != item.target { renamedRoots[item.target.path] = final.path }
+                    item.target = final
+                    try await destProvider.mkdir(final.path)
+                } else if existing == nil {
+                    try await destProvider.mkdir(item.target.path)
                 }
+                copiedFolders.append(item.source)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 r.snapshot.errors.append("\(item.source.lastComponent): \(Self.describe(error))")
             }
-            r.snapshot.bytesDone += item.size
-            r.live.set(0)
             r.snapshot.filesDone += 1
+        }
+
+        let files = items.filter { !$0.isFolder }.map(retargeted)
+        var width = destProvider.parallelTransfers
+        if let first = files.first { width = min(width, try await resolve(first.source).parallelTransfers) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            var active = 0
+            for item in files {
+                if active >= max(1, width) {
+                    try await group.next()
+                    active -= 1
+                }
+                try await gate(r)
+                group.addTask { try await self.transferFile(r, item, move: move, dest: destProvider) }
+                active += 1
+            }
+            try await group.waitForAll()
         }
         if move {
             // Deepest first; a folder that still holds skipped or failed items stays where it is.
@@ -267,6 +304,31 @@ public actor OperationEngine {
                 try? await resolve(folder).remove(folder.path)
             }
         }
+    }
+
+    /// One file of a job. Problems with it are noted on the job and do not stop the others; only a cancel does.
+    private func transferFile(_ r: Record, _ item: Item, move: Bool, dest: any FileProvider) async throws {
+        r.snapshot.current = item.source.lastComponent
+        let progress = FileProgress(r.live)
+        var reserved: VFSPath?
+        do {
+            let sourceProvider = try await resolve(item.source)
+            if let final = try await resolveConflict(r, target: item.target, provider: dest, isFolder: false) {
+                reserved = final
+                try await copyFile(r, from: item.source, to: final, size: item.size, source: sourceProvider, dest: dest, progress: progress)
+                if move { try await sourceProvider.remove(item.source.path) }
+            }
+        } catch is CancellationError {
+            progress.set(0)
+            throw CancellationError()
+        } catch {
+            r.snapshot.errors.append("\(item.source.lastComponent): \(Self.describe(error))")
+        }
+        if let reserved { r.reserved.remove(reserved) }
+        // No suspension between these lines, so a snapshot never counts the file twice or not at all.
+        progress.set(0)
+        r.snapshot.bytesDone += item.size
+        r.snapshot.filesDone += 1
     }
 
     private func scan(_ source: VFSPath, target: VFSPath, into items: inout [Item]) async throws {
@@ -305,29 +367,54 @@ public actor OperationEngine {
             for n in 2..<10_000 {
                 let name = entry.ext.isEmpty ? "\(entry.stem) (\(n))" : "\(entry.stem) (\(n)).\(entry.ext)"
                 let candidate = target.parent.appending(name)
-                if (try? await provider.stat(candidate.path)) == nil { return candidate }
+                if r.reserved.contains(candidate) { continue }
+                if (try? await provider.stat(candidate.path)) == nil, r.reserved.insert(candidate).inserted { return candidate }
             }
             throw VFSError.exists
         }
     }
 
-    private func copyFile(_ r: Record, from: VFSPath, to: VFSPath, size: Int64, source: any FileProvider, dest: any FileProvider) async throws {
-        let live = r.live
+    private func copyFile(_ r: Record, from: VFSPath, to: VFSPath, size: Int64, source: any FileProvider, dest: any FileProvider,
+                          progress: FileProgress) async throws {
         let cancelled = r.cancelled
+        var ahead: Task<Data, Error>?
         do {
             if from.volume == to.volume,
-               try await source.copyNative(from.path, to: to.path, onBytes: { live.set($0) }, isCancelled: { cancelled.get() }) {
+               try await source.copyNative(from.path, to: to.path, onBytes: { progress.set($0) }, isCancelled: { cancelled.get() }) {
                 return
             }
+            // The next chunk is read while this one is written, so the slower side sets the pace instead of the sum
+            // of both. One chunk ahead, never more: memory stays at two chunks a file.
+            // Every chunk costs an open and a close on a server, so on a fast link big chunks are what makes it fast.
+            // On a slow one a big chunk would run into the provider's time limit for one request, so the size follows
+            // the time a chunk takes.
+            var size = chunkSize
+            let smallest = min(chunkSize, 256 << 10)
+            var asked = size
             var offset: Int64 = 0
-            while true {
+            ahead = Task(priority: .userInitiated) { [size] in try await source.read(from.path, offset: 0, length: size) }
+            while let reading = ahead {
                 try await gate(r)
-                let data = try await source.read(from.path, offset: offset, length: chunkSize)
+                let started = ContinuousClock.now
+                let data = try await reading.value
                 if data.isEmpty && offset > 0 { break }
+                let more = data.count == asked
+                let next = offset + Int64(data.count)
+                if more {
+                    asked = size
+                    ahead = Task(priority: .userInitiated) { [size] in try await source.read(from.path, offset: next, length: size) }
+                } else {
+                    ahead = nil
+                }
                 try await dest.write(to.path, offset: offset, data: data)
-                offset += Int64(data.count)
-                live.set(offset)
-                if data.count < chunkSize { break }
+                offset = next
+                progress.set(offset)
+                let took = ContinuousClock.now - started
+                if took < .milliseconds(400) {
+                    size = min(size * 2, maxChunkSize)
+                } else if took > .seconds(3) {
+                    size = max(size / 2, smallest)
+                }
             }
             try await dest.finishWrite(to.path, commit: true)
             // Best effort: not every protocol can set a time, and a copy without it is still a good copy.
@@ -335,6 +422,7 @@ public actor OperationEngine {
                 try? await dest.setModified(to.path, to: modified)
             }
         } catch {
+            ahead?.cancel()
             try? await dest.finishWrite(to.path, commit: false)
             // A half-written target must not be mistaken for a complete file later.
             try? await dest.remove(to.path)
@@ -374,10 +462,12 @@ public actor OperationEngine {
                 } else {
                     try await gate(r)
                     try await provider.remove(path.appending(child.name).path)
+                    r.snapshot.removed += 1
                 }
             }
         }
         try await provider.remove(path.path)
+        r.snapshot.removed += 1
     }
 
     // MARK: Text

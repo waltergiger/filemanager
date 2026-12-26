@@ -543,3 +543,12 @@
 - Works: ⇧ with Down, Up and End marks and gives back as the rule says; a second range keeps the first; F5 on the six marked files copied exactly those six.
 - Not checked: ⇧+click and ⌘+click. Full-screen control was approved but held by another Claude session; mouse events posted to the process by a script did not reach the table. No code changed.
 - Later the same evening full-screen control was free: ⇧+click, ⌘+click (add, remove, cursor row joining the first one), a range after a ⌘+click, ⇧+Home and the F5 key on the marks all behave as the rule says; details in STATUS. Not checked: ⇧+Page Up/Down. Other apps were hidden by the screen control while it ran.
+
+## 2026-12-26 — Jobs in parallel, speed per job, collapsible jobs panel (Mac session)
+- Owner asked for: copies/moves/deletes that really run side by side in the background, fast; the strip at the bottom collapsible with a sign of life when collapsed; KB/s or MB/s per job.
+- Core: `OperationEngine` (8 jobs, parallel files through a task group, read-ahead, chunk size by time, `SpeedMeter`, names reserved for "keep both", priority user-initiated), `Job.swift` (`bytesPerSecond`, `itemsPerSecond`, `removed`, `secondsLeft`, `FileProgress`), `FileProvider.parallelTransfers`, `LocalProvider` (4; `copyfile` no longer at utility priority), `Format.rate` / `Format.timeLeft`, jobs JSON gets the three new fields (D62). 10 new engine tests, 1 format test; all core tests pass on the Mac.
+- Mac: `TransfersView` replaced by `JobsPanel` + `JobRowView` in `Operations+UI.swift`; `MainWindowController.holdAwake` (D63).
+- Two faults found and fixed while testing: `removeArrangedSubview` on a row that was not yet in the stack ended the update loop after the first snapshot; and the napping described in D63.
+- A second Claude session ran its own test copy with the same test bundle identifier (`dev.dualis.app.test`) at the same time, so that identifier pointed at its window; one screenshot of it was taken, nothing was clicked. A test copy needs an identifier of its own per session.
+- **Not checked / pending:** see STATUS. `LocalProvider+Windows.swift` got the same two edits unbuilt; **Pending: Windows check** of `swift build` / `swift test`. The owner's Dualis runs from `build/Dualis.app` and shows the old build until restarted.
+

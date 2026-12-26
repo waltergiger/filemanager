@@ -13,6 +13,23 @@ public enum Format {
         return String(format: "%.1f %@", value, units[unit])
     }
 
+    /// Transfer speed with the unit spelled out, the way people read it: "850 KB/s", "84.2 MB/s".
+    public static func rate(_ bytesPerSecond: Double) -> String {
+        let b = max(0, bytesPerSecond)
+        if b < 1024 { return "\(Int(b)) B/s" }
+        if b < 1024 * 1024 { return "\(Int((b / 1024).rounded())) KB/s" }
+        if b < 1024 * 1024 * 1024 { return String(format: "%.1f MB/s", b / 1024 / 1024) }
+        return String(format: "%.2f GB/s", b / 1024 / 1024 / 1024)
+    }
+
+    /// Remaining time, coarse on purpose: an estimate that shows seconds ticking up and down reads as broken.
+    public static func timeLeft(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded(.up))
+        if s < 60 { return "\(max(1, s)) s left" }
+        if s < 3600 { return "\(s / 60):\(String(format: "%02d", s % 60)) min left" }
+        return "\(s / 3600) h \(s % 3600 / 60) min left"
+    }
+
     public static func permissions(mode: UInt16, isDirectory: Bool, isLink: Bool) -> String {
         var out = isLink ? "l" : isDirectory ? "d" : "-"
         let flags: [(UInt16, Character)] = [

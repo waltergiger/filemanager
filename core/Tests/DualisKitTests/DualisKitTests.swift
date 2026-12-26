@@ -42,3 +42,14 @@ import Testing
     let marked = Entry(name: "b", kind: .directory, flags: [.hidden, .readOnly])
     #expect(try JSONDecoder().decode(Entry.self, from: JSONEncoder().encode(marked)) == marked)
 }
+
+@Test func ratesAndRemainingTimeReadTheWayPeopleSayThem() {
+    #expect(Format.rate(0) == "0 B/s")
+    #expect(Format.rate(850 * 1024) == "850 KB/s")
+    #expect(Format.rate(84.2 * 1024 * 1024) == "84.2 MB/s")
+    #expect(Format.rate(1.5 * 1024 * 1024 * 1024) == "1.50 GB/s")
+    #expect(Format.timeLeft(0.2) == "1 s left")
+    #expect(Format.timeLeft(35) == "35 s left")
+    #expect(Format.timeLeft(125) == "2:05 min left")
+    #expect(Format.timeLeft(2 * 3600 + 10 * 60 + 5) == "2 h 10 min left")
+}
