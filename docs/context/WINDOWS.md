@@ -116,7 +116,7 @@ _Progress 2026-12-11: item 1 done (`dualisd`); item 2 has the solution, the RPC 
 ## Done on Windows, 2026-12-26 (version 1.2.0)
 The list the Mac session wrote that day is worked off: core and app build, the tests ran, the new features were looked at in the window. Result, fixes and what stayed unchecked are in `STATUS.md` and in the SESSION-LOG entry of that day.
 
-Open: a 1.2.0 package (`.\apps\windows\scripts\make-dist.ps1`, not run), and the Mac check of `core/Sources/ProviderLocal/OffPool.swift`.
+The 1.2.0 package was built the same day (`build\Dualis-1.2.0-win-x64.zip`, not on a release page). Open: the Mac check of `core/Sources/ProviderLocal/OffPool.swift`.
 
 Notes for the next Windows session:
 - `swift test` needs `apps\windows\vcpkg\vcpkg_installed\x64-windows\bin` on `PATH`. Without it the two test groups that load libcurl and libarchive do not start: a plain run then shows 14 groups instead of 16 and no error, a run with `--filter` stops with `abnormal(309)`.
