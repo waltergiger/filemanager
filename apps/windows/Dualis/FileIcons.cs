@@ -28,16 +28,32 @@ public static class FileIcons
 
     public static ImageSource? Cached(string key) => Cache.GetValueOrDefault(key);
 
+    // The shell wants COM on the thread that asks and does not answer reliably to several threads at once: with the
+    // lookups on pool threads an icon now and then stayed away for good while the PC was busy. One thread of its own,
+    // in a single-threaded apartment, does them in turn.
+    private static readonly System.Collections.Concurrent.BlockingCollection<Action> Lookups = new();
+    private static readonly Dictionary<string, int> Failures = new(StringComparer.OrdinalIgnoreCase);
+    private const int Tries = 3;
+
+    static FileIcons()
+    {
+        var worker = new Thread(() => { foreach (var lookup in Lookups.GetConsumingEnumerable()) lookup(); }) { IsBackground = true, Name = "Icons" };
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
+    }
+
     /// Starts the lookup for a key unless it is known or under way. Call on the UI thread.
     public static void Want(string key, DispatcherQueue queue)
     {
         if (Cache.ContainsKey(key) || !Pending.Add(key)) return;
-        _ = Task.Run(() =>
+        Lookups.Add(() =>
         {
             var pixels = Render(key);
             queue.TryEnqueue(() =>
             {
                 Pending.Remove(key);
+                // A lookup that failed is not kept as "no icon" at once: the next listing asks again, a few times.
+                if (pixels is null && (Failures[key] = Failures.GetValueOrDefault(key) + 1) < Tries) return;
                 Cache[key] = pixels is null ? null : Bitmap(pixels);
                 Arrived?.Invoke(key);
             });

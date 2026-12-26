@@ -556,3 +556,16 @@
 - Same day, on the owner's word: version 1.2.0 for the job engine and the jobs panel. `VERSION`, tag `v1.2.0`, Gitea release `v1.2.0` with `Dualis-1.2.0-arm64.dmg`. Release `v1.1.0` keeps the image it got earlier that day, which already holds the same code under the old number.
 - Same day, on the owner's word: the jobs panel written for the Windows app (`JobRow.cs`, `MainWindow.xaml(.cs)`, `AppSettings.cs`), no compiler here, so unbuilt. The list of what to do on the Windows notebook is at the end of `WINDOWS.md`. The Windows build of the core changes for 1.2.0 is pending too.
 
+## 2026-12-26 — Windows build and check of 1.2.0 (Windows session)
+- Pulled 23 commits (1.0.0 to 1.2.0). The owner chose: build core and app, fix errors, run the tests, check the new features in the window.
+- Build: the core (`swift build --build-tests`) and the app both built as they were written on the Mac; nothing had to be changed to compile. One doc comment in `LocalProvider+Windows.swift` that had been separated from its function was put back.
+- Tests: 146 pass, 23 skipped (need servers), 5 fail as before (4 symbolic links, 1 Unix path). The 21 engine tests are among them: 20 pass, the one with links fails as before. The first run was short of two groups without saying so (see WINDOWS.md, `PATH`).
+- Window: a test copy on a scratch profile (`DUALIS_HOME`), driven by keys, real mouse clicks and `dualisctl`. What was checked and what was not is in STATUS.
+- Found and fixed:
+  - Stall with several large copies (D64): the core reported nothing new for 12 s and held a third job back while the copies ran. `CopyFileExW` now runs on a thread of its own (`ProviderLocal/OffPool.swift`). Shown by measuring reported against written bytes before and after, one run each; the total time (34 s before, 29 s after, 31 GB) is weak evidence because the disk was not in the same state.
+  - Icons missing for good after a failed lookup (D65), `FileIcons.cs`.
+  - The title "Name" 22 px left of the names, `PaneView.xaml`.
+- Tried and dropped: a unit test for the stall. Three versions (waiting stand-ins, the engine's priority, busy stand-ins) all passed against the old code, so the test proved nothing and was removed. The cause is therefore known only as far as the measurement goes.
+- The Mac file `LocalProvider+Write.swift` was not touched. **Pending: Mac check** of `swift build`, `swift test` and `make-app.sh` for the new `OffPool.swift`.
+- Not done: a 1.2.0 package for Windows (`make-dist.ps1`).
+- The owner's own profile in `%APPDATA%\Dualis` was not touched. The test data (up to about 70 GB) was in the session's temporary folder and is deleted; the helper scripts were there too and are not in the repo.

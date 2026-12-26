@@ -37,7 +37,7 @@
                 <ColumnDefinition x:Name="ModifiedHeader" Width="140" />
             </Grid.ColumnDefinitions>
             <!-- A click on a column title sorts by it; a second click turns the order round. -->
-            <TextBlock x:Name="NameTitle" Grid.Column="0" Tag="name" Tapped="Title_Tapped" FontSize="11" Foreground="{ThemeResource Dim}" />
+            <TextBlock x:Name="NameTitle" Grid.Column="0" Tag="name" Tapped="Title_Tapped" FontSize="11" Foreground="{ThemeResource Dim}" Margin="22,0,0,0" />
             <TextBlock x:Name="ExtTitle" Grid.Column="1" Tag="ext" Tapped="Title_Tapped" FontSize="11" Foreground="{ThemeResource Dim}" />
             <TextBlock x:Name="SizeTitle" Grid.Column="2" Tag="size" Tapped="Title_Tapped" FontSize="11" Foreground="{ThemeResource Dim}" HorizontalAlignment="Right" />
             <TextBlock x:Name="ModifiedTitle" Grid.Column="3" Tag="modified" Tapped="Title_Tapped" FontSize="11" Foreground="{ThemeResource Dim}" Margin="14,0,0,0" />
