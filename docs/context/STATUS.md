@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-26_
 
-- **Version:** 1.2.0 (file `VERSION`; tag `v1.2.0`; Gitea release `v1.2.0` carries the Mac disk image). The build number is the commit count.
+- **Version:** 1.2.0 (file `VERSION`; tag `v1.2.0`; Gitea release `v1.2.0` carries the Mac disk image and, since 2026-12-26, the Windows package `Dualis-1.2.0-win-x64.zip`, built from `f2076b2`, after the tag). The build number is the commit count.
 - **Phase:** M0–M5 implemented, except Finder exposure (D30); NFS added afterwards (D32). All roadmap milestones are done; what is left are the known gaps and the unchecked items below.
 - **Works (M0):** dual panes, bulk local listing, sorting, marking, type-ahead, tabs with permanent pinning, session restore, dark/light/system themes, font and size settings, configurable global hotkey, terminal-here (F9).
 - **Works (M1):** background Operation Engine: copy (F5), move (F6), Trash (F8), permanent delete (⇧F8), new folder (F7), conflict policies, pause/resume/cancel, transfers strip, Lister (F3), edit (F4).
