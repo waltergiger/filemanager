@@ -552,4 +552,5 @@
 - A second Claude session ran its own test copy with the same test bundle identifier (`dev.dualis.app.test`) at the same time, so that identifier pointed at its window; one screenshot of it was taken, nothing was clicked. A test copy needs an identifier of its own per session.
 - **Not checked / pending:** see STATUS. `LocalProvider+Windows.swift` got the same two edits unbuilt; **Pending: Windows check** of `swift build` / `swift test`. The owner's Dualis runs from `build/Dualis.app` and shows the old build until restarted.
 - Same day, after the owner granted access to the test copy: the panel was looked at and clicked through in dark and light; the flaws listed in STATUS were fixed, `JobSnapshot.cancelling` added with a test (21 engine tests). The meter's window is now 5 s.
+- Same day, on the owner's word: new disk image built from `0074c07`, put on the Gitea release `v1.1.0` in place of the old one (download compared, notes updated) and installed into `/Applications` from the image. Version and tag were left at 1.1.0 / `0ca85ae`, so the image is now well ahead of its tag.
 
