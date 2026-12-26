@@ -574,4 +574,5 @@
 - 2026-12-27, Mac: pulled the Windows session's commits (up to 6f3dbc3), fetched `Dualis-1.2.0-win-x64.zip` from release `v1.2.0` into `build/` (checksum as in the notes), ran the Mac check: core tests green, app builds. See STATUS for the open point on `copyNative`.
 - 2026-12-27, Mac: the stall the Windows session fixed was reproduced on the Mac and fixed the same way (`copyNative` through `offPool`, D66); numbers in STATUS. Tests green, app builds. `/Applications/Dualis.app` and the release image are still without it.
 - 2026-12-27, Mac, on the owner's word: version 1.2.1 for the fix of D66. `VERSION`, tag `v1.2.1`, Gitea release `v1.2.1` with `Dualis-1.2.1-arm64.dmg`, installed into `/Applications`. No Windows package at 1.2.1.
+- 2026-12-27, Mac, on the owner's word: GitHub release `v1.2.1` created with `Dualis-1.2.1-arm64.dmg` (download compared). First release on GitHub; earlier versions and the Windows package are on Gitea only.
 
